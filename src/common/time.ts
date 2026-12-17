@@ -1,0 +1,29 @@
+// Asia/Jakarta = UTC+7 dan tidak punya daylight saving,
+// jadi "jam Jakarta" cukup dihitung dengan menambah 7 jam ke waktu UTC.
+const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function jakartaIso(extraMs = 0) {
+  return new Date(Date.now() + JAKARTA_OFFSET_MS + extraMs).toISOString();
+}
+
+// { date: 'yyyy-MM-dd', time: 'HH:mm' } menurut jam Jakarta, apa pun zona waktu server.
+export function nowJakarta() {
+  const iso = jakartaIso();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+}
+
+// Tanggal Jakarta n hari dari sekarang (1 = besok).
+export function addDaysJakarta(days: number) {
+  return jakartaIso(days * DAY_MS).slice(0, 10);
+}
+
+// Booking dianggap sudah lewat kalau waktu mulainya <= sekarang.
+export function hasStarted(date: string, startTime: string) {
+  const now = nowJakarta();
+  return date < now.date || (date === now.date && startTime <= now.time);
+}
+
+// Konversi 'yyyy-MM-dd' <-> kolom DATE Prisma tanpa bergeser satu hari.
+export const toDbDate = (date: string) => new Date(`${date}T00:00:00.000Z`);
+export const fromDbDate = (date: Date) => date.toISOString().slice(0, 10);

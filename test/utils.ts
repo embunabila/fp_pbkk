@@ -7,6 +7,7 @@ import type { Response } from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { promises as fs } from 'fs';
 
 // Aplikasi tes dibuat dengan setup yang sama persis dengan main.ts.
 export async function createTestApp() {
@@ -63,3 +64,15 @@ export async function loginAs(app: INestApplication, email: string, password = '
     .expect(200);
   return { accessToken: res.body.accessToken as string, cookie: getRefreshCookie(res) };
 }
+
+export async function cleanUploads() {
+  const dir = process.env.UPLOAD_DIR;
+  if (dir) await fs.rm(dir, { recursive: true, force: true });
+}
+
+// File PNG buatan untuk tes: 8 byte pertama adalah tanda tangan PNG.
+export const pngBuffer = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from('gambar-tes'),
+]);
+export const bigPng = Buffer.concat([pngBuffer, Buffer.alloc(2 * 1024 * 1024)]);

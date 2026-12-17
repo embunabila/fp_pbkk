@@ -1,0 +1,101 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+import { nowJakarta, toDbDate } from '../common/time';
+import { matches, saveFile, uploadDir } from '../common/upload';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateRoomDto } from './dto/create-room.dto';
+import { RoomQueryDto } from './dto/room-query.dto';
+import { UpdateRoomDto } from './dto/update-room.dto';
+
+@Injectable()
+export class RoomsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findAll(q: RoomQueryDto) {
+    const where: Prisma.RoomWhereInput = {
+      ...(q.includeInactive ? {} : { isActive: true }),
+      ...(q.search ? { name: { contains: q.search, mode: 'insensitive' } } : {}),
+      ...(q.building ? { building: { equals: q.building, mode: 'insensitive' } } : {}),
+      ...(q.minCapacity ? { capacity: { gte: q.minCapacity } } : {}),
+      ...(q.facility ? { facilities: { has: q.facility } } : {}),
+    };
+
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.room.findMany({
+        where,
+        orderBy: { name: 'asc' },
+        skip: (q.page - 1) * q.limit,
+        take: q.limit,
+      }),
+      this.prisma.room.count({ where }),
+    ]);
+    return { data, total, page: q.page, limit: q.limit };
+  }
+
+  async findOne(id: string) {
+    const room = await this.prisma.room.findUnique({ where: { id } });
+    if (!room) throw new NotFoundException('Ruangan tidak ditemukan');
+    return room;
+  }
+
+  async create(dto: CreateRoomDto, file?: Express.Multer.File) {
+    const photoPath = await this.savePhoto(file);
+    return this.prisma.room.create({
+      data: { ...dto, facilities: dto.facilities ?? [], photoPath },
+    });
+  }
+
+  async update(id: string, dto: UpdateRoomDto, file?: Express.Multer.File) {
+    const room = await this.findOne(id);
+    const photoPath = await this.savePhoto(file);
+
+    const updated = await this.prisma.room.update({
+      where: { id },
+      data: { ...dto, ...(photoPath ? { photoPath } : {}) },
+    });
+    // Foto lama dihapus setelah foto baru tersimpan.
+    if (photoPath && room.photoPath) await this.removePhoto(room.photoPath);
+    return updated;
+  }
+
+  async remove(id: string) {
+    const room = await this.findOne(id);
+
+    const upcoming = await this.prisma.booking.count({
+      where: {
+        roomId: id,
+        status: { in: ['PENDING', 'APPROVED'] },
+        date: { gte: toDbDate(nowJakarta().date) },
+      },
+    });
+    if (upcoming > 0) {
+      throw new ConflictException('Ruangan masih punya booking mendatang. Nonaktifkan saja.');
+    }
+
+    // Booking lama tetap disimpan sebagai riwayat, jadi ruangannya tidak boleh hilang.
+    const history = await this.prisma.booking.count({ where: { roomId: id } });
+    if (history > 0) {
+      throw new ConflictException('Ruangan punya riwayat booking. Nonaktifkan saja.');
+    }
+
+    await this.prisma.room.delete({ where: { id } });
+    if (room.photoPath) await this.removePhoto(room.photoPath);
+    return { message: 'Ruangan dihapus' };
+  }
+
+  private async savePhoto(file?: Express.Multer.File) {
+    if (!file) return undefined;
+    const isPng = matches(file.buffer, 'png');
+    if (!isPng && !matches(file.buffer, 'jpg')) {
+      throw new BadRequestException('Foto harus JPG atau PNG');
+    }
+    const name = await saveFile(file.buffer, uploadDir('rooms'), isPng ? 'png' : 'jpg');
+    return `/uploads/rooms/${name}`;
+  }
+
+  private async removePhoto(photoPath: string) {
+    await fs.rm(path.join(uploadDir('rooms'), path.basename(photoPath)), { force: true });
+  }
+}
