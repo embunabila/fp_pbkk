@@ -2,16 +2,32 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { promises as fs } from 'fs';
 import request from 'supertest';
 import type { Response } from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { MailService } from '../src/mail/mail.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { promises as fs } from 'fs';
+
+// Pengganti MailService di tes: tidak mengirim email,
+// tapi bisa dicek apakah method-nya terpanggil.
+export const mailMock = {
+  safeSend: jest.fn(async (fn: () => Promise<void>) => {
+    await fn();
+  }),
+  sendNewBooking: jest.fn(async () => undefined),
+  sendApproved: jest.fn(async () => undefined),
+  sendRejected: jest.fn(async () => undefined),
+  sendCancelled: jest.fn(async () => undefined),
+};
 
 // Aplikasi tes dibuat dengan setup yang sama persis dengan main.ts.
 export async function createTestApp() {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(MailService)
+    .useValue(mailMock)
+    .compile();
   const app: INestApplication = moduleRef.createNestApplication();
   configureApp(app);
   await app.init();
@@ -26,6 +42,11 @@ export async function resetDb(prisma: PrismaService) {
   await prisma.booking.deleteMany();
   await prisma.room.deleteMany();
   await prisma.user.deleteMany();
+}
+
+export async function cleanUploads() {
+  const dir = process.env.UPLOAD_DIR;
+  if (dir) await fs.rm(dir, { recursive: true, force: true });
 }
 
 export async function createUser(
@@ -65,14 +86,13 @@ export async function loginAs(app: INestApplication, email: string, password = '
   return { accessToken: res.body.accessToken as string, cookie: getRefreshCookie(res) };
 }
 
-export async function cleanUploads() {
-  const dir = process.env.UPLOAD_DIR;
-  if (dir) await fs.rm(dir, { recursive: true, force: true });
-}
-
-// File PNG buatan untuk tes: 8 byte pertama adalah tanda tangan PNG.
+// File buatan untuk tes upload.
 export const pngBuffer = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.from('gambar-tes'),
 ]);
 export const bigPng = Buffer.concat([pngBuffer, Buffer.alloc(2 * 1024 * 1024)]);
+
+export const pdfBuffer = Buffer.from('%PDF-1.4\n%tes\n');
+export const fakePdf = Buffer.from('ini bukan pdf');
+export const bigPdf = Buffer.concat([pdfBuffer, Buffer.alloc(2 * 1024 * 1024)]);
