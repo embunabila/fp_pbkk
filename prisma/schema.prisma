@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PEMINJAM
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id               String    @id @default(uuid())
+  name             String
+  email            String    @unique
+  passwordHash     String    @map("password_hash")
+  organization     String
+  phone            String?
+  role             Role      @default(PEMINJAM)
+  refreshTokenHash String?   @map("refresh_token_hash")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  bookings         Booking[] @relation("BookingOwner")
+  reviewed         Booking[] @relation("BookingReviewer")
+
+  @@map("users")
+}
+
+model Room {
+  id         String    @id @default(uuid())
+  name       String
+  building   String
+  capacity   Int
+  facilities String[]
+  photoPath  String?   @map("photo_path")
+  isActive   Boolean   @default(true) @map("is_active")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  bookings   Booking[]
+
+  @@map("rooms")
+}
+
+model Booking {
+  id           String        @id @default(uuid())
+  userId       String        @map("user_id")
+  roomId       String        @map("room_id")
+  activity     String
+  organization String
+  participants Int
+  date         DateTime      @db.Date
+  startTime    String        @map("start_time") @db.VarChar(5)
+  endTime      String        @map("end_time") @db.VarChar(5)
+  letterPath   String        @map("letter_path")
+  status       BookingStatus @default(PENDING)
+  rejectReason String?       @map("reject_reason")
+  reviewedById String?       @map("reviewed_by")
+  reviewedAt   DateTime?     @map("reviewed_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  user       User  @relation("BookingOwner", fields: [userId], references: [id])
+  room       Room  @relation(fields: [roomId], references: [id])
+  reviewedBy User? @relation("BookingReviewer", fields: [reviewedById], references: [id])
+
+  @@index([roomId, date, status])
+  @@map("bookings")
+}
