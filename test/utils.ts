@@ -10,19 +10,18 @@ import { configureApp } from '../src/app.setup';
 import { MailService } from '../src/mail/mail.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-// Pengganti MailService di tes: tidak mengirim email,
-// tapi bisa dicek apakah method-nya terpanggil.
+// Replaces MailService in tests: sends nothing, but records every call.
 export const mailMock = {
   safeSend: jest.fn(async (fn: () => Promise<void>) => {
     await fn();
   }),
-  sendNewBooking: jest.fn(async () => undefined),
-  sendApproved: jest.fn(async () => undefined),
-  sendRejected: jest.fn(async () => undefined),
-  sendCancelled: jest.fn(async () => undefined),
+  sendNewBooking: jest.fn(async (_booking: unknown) => undefined),
+  sendApproved: jest.fn(async (_booking: unknown) => undefined),
+  sendRejected: jest.fn(async (_booking: unknown) => undefined),
+  sendCancelled: jest.fn(async (_booking: unknown, _byAdmin: boolean) => undefined),
 };
 
-// Aplikasi tes dibuat dengan setup yang sama persis dengan main.ts.
+// Same global setup as main.ts.
 export async function createTestApp() {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailService)
@@ -34,7 +33,7 @@ export async function createTestApp() {
   return { app, prisma: app.get(PrismaService) };
 }
 
-// Pengaman: menolak menghapus data kalau bukan database tes.
+// Safety net: never wipe a non-test database.
 export async function resetDb(prisma: PrismaService) {
   if (!process.env.DATABASE_URL?.includes('_test')) {
     throw new Error('resetDb hanya boleh dijalankan di database tes');
@@ -59,7 +58,7 @@ export async function createUser(
       email: opts.email,
       organization: 'HMTC',
       role: opts.role ?? 'PEMINJAM',
-      // cost 4 supaya tes cepat; di aplikasi asli tetap 10
+      // Low cost keeps tests fast; the app itself uses 10.
       passwordHash: await bcrypt.hash(opts.password ?? 'rahasia123', 4),
     },
   });
@@ -71,7 +70,7 @@ export function getSetCookies(res: Response): string[] {
   return Array.isArray(raw) ? raw : [raw];
 }
 
-// Mengembalikan "refresh_token=xxxx" untuk dipasang di header Cookie.
+// Returns "refresh_token=..." for the Cookie header.
 export function getRefreshCookie(res: Response): string {
   const cookie = getSetCookies(res).find((c) => c.startsWith('refresh_token='));
   if (!cookie) throw new Error('Cookie refresh_token tidak ditemukan');
@@ -86,7 +85,7 @@ export async function loginAs(app: INestApplication, email: string, password = '
   return { accessToken: res.body.accessToken as string, cookie: getRefreshCookie(res) };
 }
 
-// File buatan untuk tes upload.
+// Fake files for upload tests (only the magic bytes matter).
 export const pngBuffer = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.from('gambar-tes'),

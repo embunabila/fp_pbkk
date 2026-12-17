@@ -11,11 +11,13 @@ import { matches, saveFile, uploadDir } from '../common/upload';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BOOKING_INCLUDE, type BookingWithRelations } from './booking.types';
-import { CalendarQueryDto, MyBookingsQueryDto } from './dto/booking-query.dto';
+import { AdminBookingsQueryDto, CalendarQueryDto, MyBookingsQueryDto } from './dto/booking-query.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { RejectBookingDto } from './dto/reject-booking.dto';
 
 const OPEN = '07:00';
 const CLOSE = '21:00';
+const ALL_STATUSES: BookingStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
 
 @Injectable()
 export class BookingsService {
@@ -24,10 +26,9 @@ export class BookingsService {
     private readonly mail: MailService,
   ) {}
 
-  // Dua booking bentrok kalau ruangan & tanggal sama dan jamnya tumpang tindih:
-  //   baru.mulai < lama.selesai  DAN  baru.selesai > lama.mulai
-  // Pakai < (bukan <=), jadi 10:00-12:00 dan 12:00-14:00 tidak bentrok.
-  // Format HH:mm bisa dibandingkan langsung sebagai string ("09:30" < "10:00").
+  // Overlap rule: new.start < old.end AND new.end > old.start.
+  // Strict < so 10:00-12:00 and 12:00-14:00 do not clash.
+  // HH:mm strings compare correctly as plain strings.
   async hasConflict(
     db: Prisma.TransactionClient | PrismaService,
     roomId: string,
@@ -62,12 +63,12 @@ export class BookingsService {
     if (await this.hasConflict(this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime)) {
       throw new ConflictException('Jadwal bentrok dengan booking yang sudah disetujui');
     }
-    // PENDING lain di jam yang sama tidak memblokir, hanya memberi peringatan.
+    // Overlapping PENDING requests only produce a warning.
     const pendingClash = await this.hasConflict(
       this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime, ['PENDING'],
     );
 
-    // File baru ditulis ke disk setelah semua cek lolos.
+    // Write to disk only after every check has passed.
     const letterPath = await saveFile(file.buffer, uploadDir('letters'), 'pdf');
 
     const booking = await this.prisma.booking.create({
@@ -95,27 +96,37 @@ export class BookingsService {
     };
   }
 
-  async findMine(user: AuthUser, q: MyBookingsQueryDto) {
+  findMine(user: AuthUser, q: MyBookingsQueryDto) {
+    return this.paginate({ userId: user.id, ...(q.status ? { status: q.status } : {}) }, q);
+  }
+
+  findAll(q: AdminBookingsQueryDto) {
     const where: Prisma.BookingWhereInput = {
-      userId: user.id,
       ...(q.status ? { status: q.status } : {}),
+      ...(q.roomId ? { roomId: q.roomId } : {}),
+      ...(q.search
+        ? {
+            OR: [
+              { activity: { contains: q.search, mode: 'insensitive' } },
+              { organization: { contains: q.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+      ...(q.from || q.to
+        ? {
+            date: {
+              ...(q.from ? { gte: toDbDate(q.from) } : {}),
+              ...(q.to ? { lte: toDbDate(q.to) } : {}),
+            },
+          }
+        : {}),
     };
-    const [rows, total] = await this.prisma.$transaction([
-      this.prisma.booking.findMany({
-        where,
-        include: BOOKING_INCLUDE,
-        orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
-        skip: (q.page - 1) * q.limit,
-        take: q.limit,
-      }),
-      this.prisma.booking.count({ where }),
-    ]);
-    return { data: rows.map((b) => this.toView(b)), total, page: q.page, limit: q.limit };
+    return this.paginate(where, q);
   }
 
   async findOne(id: string, user: AuthUser) {
     const b = await this.getAccessible(id, user);
-    // Tanda untuk admin: pengajuan PENDING ini sekarang bentrok dengan yang sudah APPROVED.
+    // Lets the admin see that a PENDING request now clashes with an approved one.
     const nowConflicting =
       b.status === 'PENDING' &&
       (await this.hasConflict(this.prisma, b.roomId, fromDbDate(b.date), b.startTime, b.endTime, ['APPROVED'], b.id));
@@ -136,8 +147,86 @@ export class BookingsService {
     });
   }
 
-  // Kalender publik: hanya booking APPROVED, tanpa data pribadi peminjam.
-  async calendar(q: CalendarQueryDto) {
+  async approve(id: string, admin: AuthUser) {
+    const booking = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.booking.findUnique({ where: { id } });
+      if (!current) throw new NotFoundException('Pengajuan tidak ditemukan');
+
+      // Lock the room row so concurrent approvals for this room run one at a time.
+      // Tagged template => roomId is sent as a parameter (no SQL injection).
+      await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${current.roomId} FOR UPDATE`;
+
+      // Re-read after the lock: another approval may have finished meanwhile.
+      const b = await tx.booking.findUniqueOrThrow({ where: { id } });
+      if (b.status !== 'PENDING') {
+        throw new BadRequestException('Hanya pengajuan PENDING yang bisa diproses');
+      }
+      const date = fromDbDate(b.date);
+      if (hasStarted(date, b.startTime)) {
+        throw new BadRequestException('Waktu mulai sudah lewat');
+      }
+      if (await this.hasConflict(tx, b.roomId, date, b.startTime, b.endTime, ['APPROVED'], b.id)) {
+        throw new ConflictException('Jadwal sudah terisi booking lain yang disetujui');
+      }
+
+      return tx.booking.update({
+        where: { id },
+        data: { status: 'APPROVED', reviewedById: admin.id, reviewedAt: new Date() },
+        include: BOOKING_INCLUDE,
+      });
+    });
+
+    // Outside the transaction: a mail failure must not roll back the approval.
+    await this.mail.safeSend(() => this.mail.sendApproved(booking));
+    return this.toView(booking);
+  }
+
+  async reject(id: string, dto: RejectBookingDto, admin: AuthUser) {
+    await this.findOrThrow(id);
+
+    // Atomic status check: fails if someone else already processed it.
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id, status: 'PENDING' },
+      data: { status: 'REJECTED', rejectReason: dto.reason, reviewedById: admin.id, reviewedAt: new Date() },
+    });
+    if (count === 0) throw new BadRequestException('Hanya pengajuan PENDING yang bisa diproses');
+
+    const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
+    await this.mail.safeSend(() => this.mail.sendRejected(booking));
+    return this.toView(booking);
+  }
+
+  async cancel(id: string, user: AuthUser) {
+    const b = await this.getAccessible(id, user);
+    if (b.status !== 'PENDING' && b.status !== 'APPROVED') {
+      throw new BadRequestException('Hanya pengajuan PENDING atau APPROVED yang bisa dibatalkan');
+    }
+    if (hasStarted(fromDbDate(b.date), b.startTime)) {
+      throw new BadRequestException('Waktu mulai sudah lewat');
+    }
+
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id, status: { in: ['PENDING', 'APPROVED'] } },
+      data: { status: 'CANCELLED' },
+    });
+    if (count === 0) throw new BadRequestException('Pengajuan sudah diproses');
+
+    const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
+    // Notify the other party: borrower if an admin cancelled, admin otherwise.
+    const byAdmin = user.role === 'ADMIN' && b.userId !== user.id;
+    await this.mail.safeSend(() => this.mail.sendCancelled(booking, byAdmin));
+    return this.toView(booking);
+  }
+
+  async stats() {
+    const rows = await this.prisma.booking.groupBy({ by: ['status'], _count: { _all: true } });
+    const counts = Object.fromEntries(ALL_STATUSES.map((s) => [s, 0])) as Record<BookingStatus, number>;
+    for (const row of rows) counts[row.status] = row._count._all;
+    return counts;
+  }
+
+  // Public calendar: APPROVED only, no borrower personal data.
+  calendar(q: CalendarQueryDto) {
     return this.prisma.room.findMany({
       where: {
         isActive: true,
@@ -160,7 +249,27 @@ export class BookingsService {
     });
   }
 
-  // 404 kalau tidak ada, 403 kalau bukan pemilik dan bukan admin.
+  private async paginate(where: Prisma.BookingWhereInput, q: { page: number; limit: number }) {
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.booking.findMany({
+        where,
+        include: BOOKING_INCLUDE,
+        orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+        skip: (q.page - 1) * q.limit,
+        take: q.limit,
+      }),
+      this.prisma.booking.count({ where }),
+    ]);
+    return { data: rows.map((b) => this.toView(b)), total, page: q.page, limit: q.limit };
+  }
+
+  private async findOrThrow(id: string) {
+    const b = await this.prisma.booking.findUnique({ where: { id } });
+    if (!b) throw new NotFoundException('Pengajuan tidak ditemukan');
+    return b;
+  }
+
+  // 404 if missing, 403 if neither owner nor admin.
   private async getAccessible(id: string, user: AuthUser) {
     const b = await this.prisma.booking.findUnique({ where: { id }, include: BOOKING_INCLUDE });
     if (!b) throw new NotFoundException('Pengajuan tidak ditemukan');
@@ -185,7 +294,7 @@ export class BookingsService {
     }
   }
 
-  // Tanggal dikirim sebagai 'yyyy-MM-dd'; nama file surat tidak dikirim ke client.
+  // Send date as yyyy-MM-dd and hide the stored file name.
   private toView(b: BookingWithRelations) {
     const { letterPath: _letter, ...rest } = b;
     return { ...rest, date: fromDbDate(b.date) };
