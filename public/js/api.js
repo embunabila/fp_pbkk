@@ -26,10 +26,20 @@ const Api = (() => {
     return refreshing;
   }
 
+  function authHeaders() {
+    return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+  }
+
+  async function errorFrom(res) {
+    const isJson = res.headers.get('content-type')?.includes('application/json');
+    const data = isJson ? await res.json() : null;
+    const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
+    return Object.assign(new Error(msg || `Terjadi kesalahan (${res.status})`), { status: res.status });
+  }
+
   async function request(path, { method = 'GET', body, form, auth = true } = {}) {
     const send = () => {
-      const headers = {};
-      if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      const headers = auth ? authHeaders() : {};
       let payload;
       if (form) {
         payload = form; // FormData: the browser sets the multipart header
@@ -43,14 +53,27 @@ const Api = (() => {
     let res = await send();
     // Access token expired: refresh once, then retry.
     if (res.status === 401 && auth && (await refresh())) res = await send();
+    if (!res.ok) throw await errorFrom(res);
 
-    const isJson = res.headers.get('content-type')?.includes('application/json');
-    const data = isJson ? await res.json() : null;
-    if (!res.ok) {
-      const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
-      throw Object.assign(new Error(msg || `Terjadi kesalahan (${res.status})`), { status: res.status });
+    return res.headers.get('content-type')?.includes('application/json') ? res.json() : null;
+  }
+
+  // Protected files need the Authorization header, so a plain link cannot open them.
+  async function openFile(path) {
+    // Open the tab before any await so popup blockers allow it.
+    const tab = window.open('', '_blank');
+    try {
+      const send = () => fetch(path, { headers: authHeaders(), credentials: 'include' });
+      let res = await send();
+      if (res.status === 401 && (await refresh())) res = await send();
+      if (!res.ok) throw await errorFrom(res);
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) tab.location.href = url;
+      else location.href = url;
+    } catch (err) {
+      tab?.close();
+      throw err;
     }
-    return data;
   }
 
   async function login(email, password) {
@@ -108,7 +131,7 @@ const Api = (() => {
     location.href = '/login';
   });
 
-  return { request, login, logout, init, requireUser, user: () => currentUser };
+  return { request, openFile, login, logout, init, requireUser, user: () => currentUser };
 })();
 
 const UI = (() => {
@@ -117,7 +140,15 @@ const UI = (() => {
     String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   // Asia/Jakarta is UTC+7 with no daylight saving.
-  const todayJakarta = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  const nowJakarta = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString();
+  const todayJakarta = () => nowJakarta().slice(0, 10);
+
+  // Same rule as the server: started when start time <= now.
+  const hasStarted = (date, startTime) => {
+    const now = nowJakarta();
+    const today = now.slice(0, 10);
+    return date < today || (date === today && startTime <= now.slice(11, 16));
+  };
 
   const shiftDate = (date, days) => {
     const d = new Date(`${date}T00:00:00Z`);
@@ -129,6 +160,20 @@ const UI = (() => {
     new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', {
       weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
     });
+
+  const formatDateShort = (date) =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', {
+      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+    });
+
+  const STATUS_LABEL = {
+    PENDING: 'Menunggu',
+    APPROVED: 'Disetujui',
+    REJECTED: 'Ditolak',
+    CANCELLED: 'Dibatalkan',
+  };
+  const statusBadge = (status) =>
+    `<span class="badge badge-${esc(status.toLowerCase())}">${esc(STATUS_LABEL[status] ?? status)}</span>`;
 
   let toastTimer;
   function toast(message, type = 'info') {
@@ -155,5 +200,8 @@ const UI = (() => {
     button.setAttribute('aria-busy', on ? 'true' : 'false');
   }
 
-  return { esc, todayJakarta, shiftDate, formatDate, toast, showError, hideError, busy };
+  return {
+    esc, todayJakarta, hasStarted, shiftDate, formatDate, formatDateShort,
+    statusBadge, toast, showError, hideError, busy,
+  };
 })();

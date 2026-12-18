@@ -16,6 +16,82 @@
   margin-bottom: 1rem;
 }
 
+.muted {
+  display: block;
+  color: var(--pico-muted-color);
+  font-size: 0.8rem;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #e0a800;
+  border-radius: 0.35rem;
+  background: #fff6d6;
+  color: #5c4500;
+}
+
+/* Status badges */
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-pending {
+  background: #fff1c2;
+  color: #7a5a00;
+}
+.badge-approved {
+  background: #d3f4dc;
+  color: #13692e;
+}
+.badge-rejected {
+  background: #fddcdc;
+  color: #9b1c1c;
+}
+.badge-cancelled {
+  background: #e7e7e7;
+  color: #555;
+}
+
+/* Lists and tables */
+.toolbar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: start;
+  flex-wrap: wrap;
+}
+.toolbar select {
+  max-width: 260px;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+td.actions,
+.actions {
+  white-space: nowrap;
+}
+.actions > * + * {
+  margin-left: 0.4rem;
+}
+button.small,
+[role='button'].small {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8rem;
+}
+.pager {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1rem;
+}
+.pager button {
+  width: auto;
+}
+
 /* Filters */
 .filters {
   display: grid;

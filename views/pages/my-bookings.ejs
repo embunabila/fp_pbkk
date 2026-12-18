@@ -1,0 +1,39 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Riwayat pengajuan</h1>
+  <p>Semua pengajuanmu beserta statusnya.</p>
+</hgroup>
+
+<div class="toolbar">
+  <select id="f-status" aria-label="Filter status">
+    <option value="">Semua status</option>
+    <option value="PENDING">Menunggu</option>
+    <option value="APPROVED">Disetujui</option>
+    <option value="REJECTED">Ditolak</option>
+    <option value="CANCELLED">Dibatalkan</option>
+  </select>
+  <a href="/pengajuan/baru" role="button">Ajukan baru</a>
+</div>
+
+<div class="table-scroll">
+  <table class="striped">
+    <thead>
+      <tr>
+        <th>Tanggal</th>
+        <th>Jam</th>
+        <th>Ruangan</th>
+        <th>Kegiatan</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="rows" aria-busy="true"></tbody>
+  </table>
+</div>
+
+<div class="pager">
+  <button type="button" class="secondary outline" id="prev">‹ Sebelumnya</button>
+  <span id="page-info"></span>
+  <button type="button" class="secondary outline" id="next">Berikutnya ›</button>
+</div>
+<%- include('../partials/foot', { script: 'my-bookings' }) %>

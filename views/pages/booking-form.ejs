@@ -1,0 +1,51 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Ajukan peminjaman</h1>
+  <p>Lampirkan surat permohonan dalam bentuk PDF (maksimal 2 MB). Hasilnya dikirim lewat email.</p>
+</hgroup>
+
+<article id="form-card">
+  <form id="booking-form">
+    <label>Ruangan
+      <select name="roomId" required>
+        <option value="">Pilih ruangan</option>
+      </select>
+      <small id="room-info"></small>
+    </label>
+
+    <div class="grid">
+      <label>Tanggal
+        <input type="date" name="date" required>
+      </label>
+      <label>Jam mulai
+        <input type="time" name="startTime" min="07:00" max="21:00" step="900" required>
+      </label>
+      <label>Jam selesai
+        <input type="time" name="endTime" min="07:00" max="21:00" step="900" required>
+      </label>
+    </div>
+
+    <label>Nama kegiatan
+      <input type="text" name="activity" required maxlength="200">
+    </label>
+
+    <div class="grid">
+      <label>Organisasi
+        <input type="text" name="organization" required maxlength="100">
+      </label>
+      <label>Jumlah peserta
+        <input type="number" name="participants" min="1" required>
+      </label>
+    </div>
+
+    <label>Surat permohonan (PDF)
+      <input type="file" name="letter" accept="application/pdf,.pdf" required>
+    </label>
+
+    <p class="form-error" id="form-error" hidden></p>
+    <button type="submit">Kirim pengajuan</button>
+  </form>
+</article>
+
+<article id="result-card" hidden></article>
+<%- include('../partials/foot', { script: 'booking-form' }) %>

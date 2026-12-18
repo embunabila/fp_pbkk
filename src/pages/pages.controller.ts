@@ -21,4 +21,16 @@ export class PagesController {
   register() {
     return { title: 'Daftar' };
   }
+
+  @Get('pengajuan/baru')
+  @Render('pages/booking-form')
+  bookingForm() {
+    return { title: 'Ajukan peminjaman' };
+  }
+
+  @Get('riwayat')
+  @Render('pages/my-bookings')
+  myBookings() {
+    return { title: 'Riwayat pengajuan' };
+  }
 }

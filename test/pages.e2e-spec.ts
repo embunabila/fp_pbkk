@@ -17,6 +17,8 @@ describe('Pages (e2e)', () => {
     ['/', 'Kalender ruangan'],
     ['/login', 'Masuk'],
     ['/register', 'Daftar'],
+    ['/pengajuan/baru', 'Ajukan peminjaman'],
+    ['/riwayat', 'Riwayat pengajuan'],
   ])('GET %s: 200 HTML', async (path, text) => {
     const res = await request(app.getHttpServer()).get(path).expect(200);
     expect(res.headers['content-type']).toContain('text/html');
