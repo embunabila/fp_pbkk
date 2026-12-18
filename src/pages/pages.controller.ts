@@ -33,4 +33,16 @@ export class PagesController {
   myBookings() {
     return { title: 'Riwayat pengajuan' };
   }
+
+  @Get('admin')
+  @Render('pages/admin')
+  admin() {
+    return { title: 'Dashboard admin' };
+  }
+
+  @Get('admin/ruangan')
+  @Render('pages/admin-rooms')
+  adminRooms() {
+    return { title: 'Kelola ruangan' };
+  }
 }

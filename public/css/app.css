@@ -91,6 +91,55 @@ button.small,
 .pager button {
   width: auto;
 }
+.thumb {
+  width: 64px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 0.35rem;
+}
+
+/* Admin dashboard */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.stats article {
+  margin: 0;
+  padding: 1rem;
+  text-align: center;
+}
+.stats strong {
+  display: block;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+.admin-filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
+  gap: 0.75rem;
+}
+@media (max-width: 900px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .admin-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.detail-table th {
+  width: 30%;
+  color: var(--pico-muted-color);
+  font-weight: normal;
+  vertical-align: top;
+}
+dialog article {
+  width: min(640px, 100%);
+}
+dialog footer button {
+  width: auto;
+}
 
 /* Filters */
 .filters {

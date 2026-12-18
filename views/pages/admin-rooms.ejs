@@ -1,0 +1,58 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Kelola ruangan</h1>
+  <p>Ruangan nonaktif tidak tampil di kalender dan tidak bisa dipesan.</p>
+</hgroup>
+
+<div class="toolbar">
+  <button type="button" id="add-room">Tambah ruangan</button>
+</div>
+
+<div class="table-scroll">
+  <table class="striped">
+    <thead>
+      <tr>
+        <th>Foto</th>
+        <th>Ruangan</th>
+        <th>Gedung</th>
+        <th>Kapasitas</th>
+        <th>Fasilitas</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="rows" aria-busy="true"></tbody>
+  </table>
+</div>
+
+<dialog id="room-dialog">
+  <article>
+    <header>
+      <button type="button" aria-label="Tutup" rel="prev" data-close></button>
+      <h3 id="room-dialog-title">Tambah ruangan</h3>
+    </header>
+    <form id="room-form">
+      <label>Nama ruangan
+        <input type="text" name="name" required>
+      </label>
+      <div class="grid">
+        <label>Gedung
+          <input type="text" name="building" required>
+        </label>
+        <label>Kapasitas (orang)
+          <input type="number" name="capacity" min="1" required>
+        </label>
+      </div>
+      <label>Fasilitas
+        <input type="text" name="facilities" placeholder="Proyektor, AC, Sound">
+        <small>Pisahkan dengan koma.</small>
+      </label>
+      <label>Foto <small>(opsional, JPG/PNG maksimal 2 MB)</small>
+        <input type="file" name="photo" accept="image/jpeg,image/png">
+      </label>
+      <p class="form-error" id="form-error" hidden></p>
+      <button type="submit">Simpan</button>
+    </form>
+  </article>
+</dialog>
+<%- include('../partials/foot', { script: 'admin-rooms' }) %>

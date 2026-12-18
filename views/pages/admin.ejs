@@ -1,0 +1,69 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Dashboard admin</h1>
+  <p>Proses pengajuan peminjaman ruangan.</p>
+</hgroup>
+
+<div class="stats">
+  <article><small>Menunggu</small><strong data-stat="PENDING">–</strong></article>
+  <article><small>Disetujui</small><strong data-stat="APPROVED">–</strong></article>
+  <article><small>Ditolak</small><strong data-stat="REJECTED">–</strong></article>
+  <article><small>Dibatalkan</small><strong data-stat="CANCELLED">–</strong></article>
+</div>
+
+<div class="admin-filters">
+  <input type="search" id="f-search" placeholder="Cari kegiatan atau organisasi" aria-label="Cari">
+  <select id="f-status" aria-label="Status">
+    <option value="">Semua status</option>
+    <option value="PENDING" selected>Menunggu</option>
+    <option value="APPROVED">Disetujui</option>
+    <option value="REJECTED">Ditolak</option>
+    <option value="CANCELLED">Dibatalkan</option>
+  </select>
+  <select id="f-room" aria-label="Ruangan">
+    <option value="">Semua ruangan</option>
+  </select>
+  <input type="date" id="f-from" aria-label="Dari tanggal" title="Dari tanggal">
+  <input type="date" id="f-to" aria-label="Sampai tanggal" title="Sampai tanggal">
+</div>
+
+<div class="table-scroll">
+  <table class="striped">
+    <thead>
+      <tr>
+        <th>Tanggal</th>
+        <th>Jam</th>
+        <th>Ruangan</th>
+        <th>Kegiatan</th>
+        <th>Peminjam</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="rows" aria-busy="true"></tbody>
+  </table>
+</div>
+
+<div class="pager">
+  <button type="button" class="secondary outline" id="prev">‹ Sebelumnya</button>
+  <span id="page-info"></span>
+  <button type="button" class="secondary outline" id="next">Berikutnya ›</button>
+</div>
+
+<dialog id="detail">
+  <article>
+    <header>
+      <button type="button" aria-label="Tutup" rel="prev" data-close></button>
+      <h3>Detail pengajuan</h3>
+    </header>
+    <div id="detail-body"></div>
+    <form id="reject-form" hidden>
+      <label>Alasan penolakan
+        <textarea name="reason" required maxlength="500" rows="3"></textarea>
+      </label>
+      <button type="submit" class="contrast">Kirim penolakan</button>
+    </form>
+    <footer id="detail-actions"></footer>
+  </article>
+</dialog>
+<%- include('../partials/foot', { script: 'admin' }) %>
