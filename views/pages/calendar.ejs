@@ -1,0 +1,22 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Kalender ruangan</h1>
+  <p>Blok biru = sudah disetujui. Klik area kosong untuk mengajukan peminjaman.</p>
+</hgroup>
+
+<div class="filters">
+  <div role="group" class="date-nav">
+    <button type="button" class="secondary outline" id="prev-day" aria-label="Hari sebelumnya">‹</button>
+    <input type="date" id="f-date" aria-label="Tanggal">
+    <button type="button" class="secondary outline" id="next-day" aria-label="Hari berikutnya">›</button>
+  </div>
+  <select id="f-building" aria-label="Gedung">
+    <option value="">Semua gedung</option>
+  </select>
+  <input type="search" id="f-search" placeholder="Cari nama ruangan atau fasilitas" aria-label="Cari">
+</div>
+
+<div class="cal-scroll">
+  <div class="cal" id="calendar" aria-busy="true"></div>
+</div>
+<%- include('../partials/foot', { script: 'calendar' }) %>

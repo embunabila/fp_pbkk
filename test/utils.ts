@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { promises as fs } from 'fs';
@@ -27,7 +28,7 @@ export async function createTestApp() {
     .overrideProvider(MailService)
     .useValue(mailMock)
     .compile();
-  const app: INestApplication = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
   return { app, prisma: app.get(PrismaService) };

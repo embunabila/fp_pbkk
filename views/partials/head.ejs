@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> · BookARoom</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+<header class="container">
+  <nav>
+    <ul>
+      <li><a href="/" class="brand"><strong>BookARoom</strong></a></li>
+    </ul>
+    <ul>
+      <li><a href="/">Kalender</a></li>
+      <li data-auth="user" hidden><a href="/pengajuan/baru">Ajukan</a></li>
+      <li data-auth="user" hidden><a href="/riwayat">Riwayat</a></li>
+      <li data-auth="admin" hidden><a href="/admin">Dashboard</a></li>
+      <li data-auth="admin" hidden><a href="/admin/ruangan">Ruangan</a></li>
+      <li data-auth="guest"><a href="/login">Masuk</a></li>
+      <li data-auth="guest"><a href="/register" role="button" class="outline">Daftar</a></li>
+      <li data-auth="user" hidden><a href="#" id="logout-link">Keluar (<span id="nav-name"></span>)</a></li>
+    </ul>
+  </nav>
+</header>
+<main class="container">

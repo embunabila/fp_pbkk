@@ -1,0 +1,26 @@
+<%- include('../partials/head', { title }) %>
+<article class="auth-card">
+  <h1>Daftar</h1>
+  <form id="register-form">
+    <label>Nama lengkap
+      <input type="text" name="name" required autocomplete="name">
+    </label>
+    <label>Email
+      <input type="email" name="email" required autocomplete="email">
+    </label>
+    <label>Organisasi
+      <input type="text" name="organization" required placeholder="Contoh: HMTC">
+    </label>
+    <label>Nomor HP <small>(opsional)</small>
+      <input type="tel" name="phone" autocomplete="tel">
+    </label>
+    <label>Password
+      <input type="password" name="password" required minlength="8" autocomplete="new-password">
+      <small>Minimal 8 karakter.</small>
+    </label>
+    <p class="form-error" id="form-error" hidden></p>
+    <button type="submit">Daftar</button>
+  </form>
+  <p>Sudah punya akun? <a href="/login">Masuk</a></p>
+</article>
+<%- include('../partials/foot', { script: 'register' }) %>

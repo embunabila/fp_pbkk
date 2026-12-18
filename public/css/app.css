@@ -1,0 +1,118 @@
+:root {
+  --pico-font-size: 100%;
+}
+
+.brand {
+  font-size: 1.15rem;
+}
+
+.auth-card {
+  max-width: 440px;
+  margin: 2rem auto;
+}
+
+.form-error {
+  color: var(--pico-del-color);
+  margin-bottom: 1rem;
+}
+
+/* Filters */
+.filters {
+  display: grid;
+  grid-template-columns: auto 1fr 2fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+.date-nav {
+  width: auto;
+}
+.date-nav button {
+  padding-inline: 0.9rem;
+}
+@media (max-width: 768px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Calendar: one row per room, 07:00-21:00 timeline */
+.cal-scroll {
+  overflow-x: auto;
+}
+.cal {
+  min-width: 860px;
+  display: grid;
+  gap: 0.5rem;
+}
+.cal-row {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 0.75rem;
+  align-items: center;
+}
+.room-name small {
+  display: block;
+  color: var(--pico-muted-color);
+  font-size: 0.8rem;
+}
+.cal-hours {
+  position: relative;
+  height: 1.25rem;
+  font-size: 0.75rem;
+  color: var(--pico-muted-color);
+}
+.cal-hours span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.cal-track {
+  position: relative;
+  height: 3rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+  background-color: var(--pico-card-background-color);
+  /* 14 hour columns */
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--pico-muted-border-color) 0 1px,
+    transparent 1px calc(100% / 14)
+  );
+  cursor: pointer;
+}
+.cal-track:hover {
+  border-color: var(--pico-primary);
+}
+.cal-block {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  padding: 0 0.4rem;
+  border-radius: 0.35rem;
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: 360px;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--pico-contrast-background);
+  color: var(--pico-contrast-inverse);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  z-index: 10;
+}
+.toast.error {
+  background: var(--pico-del-color);
+  color: #fff;
+}
