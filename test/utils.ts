@@ -20,6 +20,7 @@ export const mailMock = {
   sendApproved: jest.fn(async (_booking: unknown) => undefined),
   sendRejected: jest.fn(async (_booking: unknown) => undefined),
   sendCancelled: jest.fn(async (_booking: unknown, _byAdmin: boolean) => undefined),
+  sendBlocked: jest.fn(async (_booking: unknown) => undefined),
 };
 
 // Same global setup as main.ts.
@@ -39,7 +40,8 @@ export async function resetDb(prisma: PrismaService) {
   if (!process.env.DATABASE_URL?.includes('_test')) {
     throw new Error('resetDb hanya boleh dijalankan di database tes');
   }
-  await prisma.booking.deleteMany();
+  await prisma.booking.deleteMany(); // booking_events are removed by cascade
+  await prisma.roomBlock.deleteMany();
   await prisma.room.deleteMany();
   await prisma.user.deleteMany();
 }

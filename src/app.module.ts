@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { AvailabilityModule } from './availability/availability.module';
+import { BlocksModule } from './blocks/blocks.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { CommonModule } from './common/common.module';
 import { MailModule } from './mail/mail.module';
@@ -19,6 +20,7 @@ import { RoomsModule } from './rooms/rooms.module';
     AuthModule,
     RoomsModule,
     BookingsModule,
+    BlocksModule,
     PagesModule,
   ],
 })

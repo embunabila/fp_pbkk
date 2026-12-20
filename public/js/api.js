@@ -34,7 +34,8 @@ const Api = (() => {
     const isJson = res.headers.get('content-type')?.includes('application/json');
     const data = isJson ? await res.json() : null;
     const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
-    return Object.assign(new Error(msg || `Terjadi kesalahan (${res.status})`), { status: res.status });
+    // Keep the whole body: some 409s carry extra data (e.g. `affected` for room blocks).
+    return Object.assign(new Error(msg || `Terjadi kesalahan (${res.status})`), { status: res.status, data });
   }
 
   async function request(path, { method = 'GET', body, form, auth = true } = {}) {

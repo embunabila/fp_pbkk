@@ -77,10 +77,19 @@
               return `<div class="cal-block" style="left:${left}%;width:${width}%" title="${UI.esc(label)}">${UI.esc(b.startTime)} ${UI.esc(b.activity)}</div>`;
             })
             .join('');
+          // Room blocks: grey striped, not clickable.
+          const blocked = (r.blocks ?? [])
+            .map((k) => {
+              const left = pct(toMin(k.startTime));
+              const width = pct(toMin(k.endTime)) - left;
+              const label = `${k.startTime}–${k.endTime} · Tidak tersedia: ${k.reason}`;
+              return `<div class="cal-block cal-blocked" style="left:${left}%;width:${width}%" title="${UI.esc(label)}">Tidak tersedia · ${UI.esc(k.reason)}</div>`;
+            })
+            .join('');
           return `
             <div class="cal-row">
               <div class="room-name"><strong>${UI.esc(r.name)}</strong><small>${UI.esc(info.join(' · '))}</small></div>
-              <div class="cal-track" data-room="${UI.esc(r.id)}" title="Klik area kosong untuk mengajukan">${blocks}</div>
+              <div class="cal-track" data-room="${UI.esc(r.id)}" title="Klik area kosong untuk mengajukan">${blocked}${blocks}</div>
             </div>`;
         })
         .join('');

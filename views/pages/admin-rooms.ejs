@@ -55,4 +55,44 @@
     </form>
   </article>
 </dialog>
+<dialog id="block-dialog">
+  <article>
+    <header>
+      <button type="button" aria-label="Tutup" rel="prev" data-close></button>
+      <h3 id="block-title">Blokir ruangan</h3>
+    </header>
+    <form id="block-form">
+      <div class="grid">
+        <label>Dari tanggal
+          <input type="date" name="dateFrom" required>
+        </label>
+        <label>Sampai tanggal
+          <input type="date" name="dateTo" required>
+        </label>
+      </div>
+      <label>
+        <input type="checkbox" name="allDay" role="switch" checked>
+        Seharian (07.00–21.00)
+      </label>
+      <div class="grid" id="block-times" hidden>
+        <label>Jam mulai
+          <input type="time" name="startTime" min="07:00" max="21:00" step="900">
+        </label>
+        <label>Jam selesai
+          <input type="time" name="endTime" min="07:00" max="21:00" step="900">
+        </label>
+      </div>
+      <label>Alasan
+        <input type="text" name="reason" required maxlength="200" placeholder="Contoh: Renovasi, Dipakai UAS">
+      </label>
+      <div id="block-affected" class="notice" hidden></div>
+      <p class="form-error" id="block-error" hidden></p>
+      <button type="submit" id="block-submit">Blokir</button>
+    </form>
+
+    <h4>Blokir aktif</h4>
+    <div id="block-list"></div>
+    <small class="muted">Menghapus blokir tidak mengembalikan booking yang sudah dibatalkan; peminjam perlu mengajukan ulang.</small>
+  </article>
+</dialog>
 <%- include('../partials/foot', { script: 'admin-rooms' }) %>

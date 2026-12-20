@@ -79,6 +79,17 @@ export class MailService {
     );
   }
 
+  // A room block cancelled an approved booking or rejected a pending request.
+  async sendBlocked(b: BookingWithRelations) {
+    const what = b.status === 'CANCELLED' ? 'Booking-mu <b>dibatalkan</b>' : 'Pengajuanmu <b>ditolak</b>';
+    await this.send(
+      b.user.email,
+      `[BookARoom] Ruangan tidak tersedia: ${b.activity}`,
+      `<p>${what} karena ruangan diblokir oleh admin.</p><p>${esc(b.cancelReason ?? b.rejectReason ?? '-')}</p>` +
+        `<p>Silakan ajukan ulang di ruangan atau jam lain.</p>${this.detail(b)}`,
+    );
+  }
+
   private detail(b: BookingWithRelations) {
     return `<ul>
       <li>Kegiatan: ${esc(b.activity)}</li>

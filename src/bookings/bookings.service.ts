@@ -266,6 +266,11 @@ export class BookingsService {
           orderBy: { startTime: 'asc' },
           select: { id: true, activity: true, organization: true, startTime: true, endTime: true },
         },
+        blocks: {
+          where: { dateFrom: { lte: toDbDate(q.date) }, dateTo: { gte: toDbDate(q.date) } },
+          orderBy: { startTime: 'asc' },
+          select: { id: true, startTime: true, endTime: true, reason: true },
+        },
       },
     });
   }
