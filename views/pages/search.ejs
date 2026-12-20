@@ -1,0 +1,42 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Cari ruangan</h1>
+  <p>Isi kebutuhanmu, lalu pilih dari ruangan yang masih kosong. Yang paling pas kapasitasnya tampil duluan.</p>
+</hgroup>
+
+<article>
+  <form id="search-form">
+    <div class="grid">
+      <label>Tanggal
+        <input type="date" name="date" required>
+      </label>
+      <label>Jam mulai
+        <input type="time" name="startTime" min="07:00" max="21:00" step="900" required>
+      </label>
+      <label>Jam selesai
+        <input type="time" name="endTime" min="07:00" max="21:00" step="900" required>
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>Jumlah peserta
+        <input type="number" name="participants" min="1" required>
+      </label>
+      <label>Gedung
+        <select name="building">
+          <option value="">Semua gedung</option>
+        </select>
+      </label>
+    </div>
+
+    <fieldset id="facility-list">
+      <legend>Fasilitas yang dibutuhkan</legend>
+    </fieldset>
+
+    <p class="form-error" id="form-error" hidden></p>
+    <button type="submit">Cari</button>
+  </form>
+</article>
+
+<section id="results" aria-live="polite"></section>
+<%- include('../partials/foot', { script: 'search' }) %>

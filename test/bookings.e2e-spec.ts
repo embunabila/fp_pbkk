@@ -151,6 +151,43 @@ describe('Bookings (e2e)', () => {
       await submit(budiToken).expect(409);
     });
 
+    it('bentrok: 409 membawa saran ruangan lain dan jam lain', async () => {
+      await prisma.room.createMany({
+        data: [
+          { name: 'Lab Lain Gedung', building: 'Gedung A', capacity: 22 },
+          { name: 'Ruang Rapat', building: 'Gedung B', capacity: 25 },
+          { name: 'Terlalu Kecil', building: 'Gedung B', capacity: 10 },
+        ],
+      });
+      await addBooking('APPROVED', '11:00', '13:00');
+
+      const res = await submit(budiToken).expect(409);
+      expect(res.body.reason).toBe('BOOKED');
+      // Same building first, then the fewest spare seats.
+      expect(res.body.alternatives.rooms.map((r: { name: string }) => r.name)).toEqual(['Ruang Rapat', 'Lab Lain Gedung']);
+      // Same 2-hour duration, closest to 10:00 first.
+      expect(res.body.alternatives.times).toEqual([
+        { startTime: '09:00', endTime: '11:00' },
+        { startTime: '08:30', endTime: '10:30' },
+        { startTime: '08:00', endTime: '10:00' },
+      ]);
+    });
+
+    it('ruangan diblokir seharian: 409 dengan alasan, tanpa saran jam', async () => {
+      const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'admin@test.id' } });
+      await prisma.roomBlock.create({
+        data: {
+          roomId, dateFrom: toDbDate(tomorrow), dateTo: toDbDate(tomorrow),
+          startTime: '07:00', endTime: '21:00', reason: 'Renovasi', createdById: admin.id,
+        },
+      });
+
+      const res = await submit(budiToken).expect(409);
+      expect(res.body.message).toContain('Renovasi');
+      expect(res.body.reason).toBe('BLOCKED');
+      expect(res.body.alternatives).toEqual({ rooms: [], times: [] });
+    });
+
     it('batas tepat (12:00 sampai 14:00 setelah 10:00 sampai 12:00): 201', async () => {
       await addBooking('APPROVED', '10:00', '12:00');
       await submit(budiToken, { startTime: '12:00', endTime: '14:00' }).expect(201);

@@ -312,3 +312,27 @@ dialog footer button {
   background: repeating-linear-gradient(135deg, #b9b9b9 0 6px, #d4d4d4 6px 12px);
   color: #333;
 }
+
+/* Room search results and booking suggestions */
+.room-result header {
+  margin-bottom: 0.5rem;
+}
+.suggest {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-left: 4px solid var(--pico-primary-background);
+  border-radius: 0.35rem;
+  background: var(--pico-card-sectioning-background-color);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.chips button {
+  width: auto;
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}

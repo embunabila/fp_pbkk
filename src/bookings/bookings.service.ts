@@ -65,7 +65,14 @@ export class BookingsService {
     this.validateSchedule(dto, room.capacity);
 
     const slot = await this.availability.isFree(this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime);
-    if (!slot.free) throw this.unavailable(slot, 'Jadwal bentrok dengan booking yang sudah disetujui');
+    if (!slot.free) {
+      // 409 with suggestions: other free rooms (same building first) and other times in this room.
+      throw new ConflictException({
+        message: this.unavailable(slot, 'Jadwal bentrok dengan booking yang sudah disetujui').message,
+        reason: slot.reason,
+        alternatives: await this.alternatives(dto, room.building),
+      });
+    }
     // Overlapping PENDING requests only produce a warning.
     const pendingClash = await this.hasConflict(
       this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime, ['PENDING'],
@@ -303,6 +310,21 @@ export class BookingsService {
       throw new ForbiddenException('Ini bukan pengajuanmu');
     }
     return b;
+  }
+
+  private async alternatives(dto: CreateBookingDto, building: string) {
+    const rooms = await this.availability.availableRooms({
+      date: dto.date,
+      startTime: dto.startTime,
+      endTime: dto.endTime,
+      participants: dto.participants,
+      excludeRoomId: dto.roomId,
+      preferBuilding: building,
+    });
+    return {
+      rooms: rooms.slice(0, 3).map((r) => ({ id: r.id, name: r.name, building: r.building, capacity: r.capacity })),
+      times: await this.availability.suggestTimes(dto.roomId, dto.date, dto.startTime, dto.endTime),
+    };
   }
 
   // 409 for a taken slot; a block shows its reason so the user knows why.

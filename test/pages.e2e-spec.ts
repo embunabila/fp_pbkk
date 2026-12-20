@@ -15,6 +15,7 @@ describe('Pages (e2e)', () => {
 
   it.each([
     ['/', 'Kalender ruangan'],
+    ['/cari', 'Cari ruangan'],
     ['/login', 'Masuk'],
     ['/register', 'Daftar'],
     ['/pengajuan/baru', 'Ajukan peminjaman'],

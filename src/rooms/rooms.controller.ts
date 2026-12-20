@@ -7,7 +7,9 @@ import { createReadStream, promises as fs } from 'fs';
 import * as path from 'path';
 import { Roles } from '../auth/decorators';
 import { JwtAuthGuard, RolesGuard } from '../auth/guards';
+import { AvailabilityService } from '../availability/availability.service';
 import { imageUpload, uploadDir } from '../common/upload';
+import { AvailableRoomsQueryDto } from './dto/available-rooms-query.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { RoomQueryDto } from './dto/room-query.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
@@ -15,11 +17,20 @@ import { RoomsService } from './rooms.service';
 
 @Controller('rooms')
 export class RoomsController {
-  constructor(private readonly rooms: RoomsService) {}
+  constructor(
+    private readonly rooms: RoomsService,
+    private readonly availability: AvailabilityService,
+  ) {}
 
   @Get()
   findAll(@Query() q: RoomQueryDto) {
     return this.rooms.findAll(q);
+  }
+
+  // Must be declared before ':id', otherwise "available" is parsed as an id (400 from ParseUUIDPipe).
+  @Get('available')
+  available(@Query() q: AvailableRoomsQueryDto) {
+    return this.availability.search(q);
   }
 
   @Get(':id')

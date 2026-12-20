@@ -22,6 +22,12 @@ export class PagesController {
     return { title: 'Daftar' };
   }
 
+  @Get('cari')
+  @Render('pages/search')
+  search() {
+    return { title: 'Cari ruangan' };
+  }
+
   @Get('pengajuan/baru')
   @Render('pages/booking-form')
   bookingForm() {
