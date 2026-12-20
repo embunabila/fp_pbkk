@@ -141,4 +141,7 @@
   });
 
   load();
+  // Link from an email: /riwayat?id=<booking id> opens that booking right away.
+  const linkedId = new URLSearchParams(location.search).get('id');
+  if (linkedId) openDetail(linkedId);
 })();

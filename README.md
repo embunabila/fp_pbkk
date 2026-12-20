@@ -2,23 +2,34 @@
 
 A campus room booking website, built as the Framework Programming (PBKK) final project (Custom Project).
 
-BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are taken on a calendar. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email.
+BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are taken on a calendar, or search for a free room that fits. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email. Every request keeps a status history, like a parcel tracker.
 
-- Full documentation (idea, 7 user stories, database schema, endpoints, design decisions): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+- Full documentation (idea, 10 user stories, database schema, endpoints, design decisions): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
 - Demo video: see [`youtube.link`](youtube.link)
 
 ## Features
 
 | Role | What they can do |
 | --- | --- |
-| Guest | View the room calendar (approved bookings only), register, sign in |
-| Borrower | Submit a booking with a PDF letter, view their history and status, cancel requests that have not started |
-| Admin | Dashboard with statistics, search and filter requests, open letters, approve, reject with a reason, cancel, manage rooms and their photos |
+| Guest | View the room calendar (approved bookings and room blocks), search for free rooms, register as Mahasiswa / Dosen / Tendik, sign in |
+| Borrower | Search for a free room, submit a booking with a PDF letter (with suggestions when the slot is taken), view their history and status timeline, cancel with a reason |
+| Admin | Dashboard with statistics, search and filter requests, open letters, approve, reject or cancel with a reason, manage rooms and photos, block a room for a date range, deactivate a room |
+
+What is new in v2:
+
+- **User categories.** Registration asks for a category (Mahasiswa, Dosen or Tendik) and an ID number (NRP or NIP/NPP) instead of an organization. The organization is filled in per booking.
+- **Status history.** Every status change is stored as an event and shown as a timeline (submitted → approved → finished).
+- **Cancel with a reason.** The reason is required, stored, and included in the email.
+- **Room blocks.** The admin can block a room for a date range (for example "Renovasi"). Affected bookings are listed first and only released after a second confirmation.
+- **Deactivating a room** uses the same two-step confirmation and emails every affected borrower.
+- **Smart room search** (`/cari`): free rooms that fit the number of participants and facilities, best fit first.
+- **Suggestions on a clash.** When a slot is taken, the 409 response suggests other rooms at the same time and other times in the same room.
+- **HTML emails** with a status badge, a detail table, a reason box and a button that opens the request.
 
 Key rules:
 
-- A schedule that overlaps an **APPROVED** booking is rejected (409). Overlapping a **PENDING** request is still accepted, with a warning.
-- Approval runs inside a transaction with a per-room lock, so two simultaneous approvals for overlapping times cannot both succeed.
+- A schedule that overlaps an **APPROVED** booking or a **room block** is rejected (409), with suggestions. Overlapping a **PENDING** request is still accepted, with a warning.
+- Approval, room blocks and room deactivation all take the same per-room lock inside a transaction, so they cannot race each other.
 - All time rules use the Asia/Jakarta time zone, whatever the server's time zone is.
 - Uploads are checked in three layers: size (413), MIME type (400) and file content / magic bytes (400).
 - Emails are case-insensitive, and text fields containing only spaces are rejected.
@@ -32,7 +43,7 @@ Key rules:
 | Frontend | EJS rendered by NestJS, Pico CSS, plain JavaScript |
 | Auth | JWT: 15-minute access token (kept in browser memory), 7-day refresh token (httpOnly cookie, rotated) |
 | Upload | Multer, stored locally in `uploads/` |
-| Email | Nodemailer + Mailtrap Sandbox |
+| Email | Nodemailer + Mailtrap Sandbox, HTML templates in EJS |
 | Tests | Jest + Supertest + `@nestjs/testing` (E2E) |
 | Package manager | pnpm |
 
@@ -72,6 +83,7 @@ On Windows PowerShell, use `copy .env.example .env` and `copy .env.test.example 
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Two different random strings, e.g. from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin account created by the seed |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | SMTP credentials from Mailtrap: Sandboxes → your sandbox → Integration → SMTP |
+| `APP_URL` | Base URL for the buttons in emails. Defaults to `http://localhost:3000` |
 | `UPLOAD_DIR` | Upload folder. Defaults to `uploads` |
 | `TZ` | `Asia/Jakarta` |
 
@@ -85,8 +97,8 @@ pnpm prisma db seed
 
 The seed creates:
 
-- 1 admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
-- 1 sample borrower: `peminjam@bookaroom.test` / `peminjam123`
+- 1 admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (category Tendik, NIP `198001012010011001`)
+- 1 sample borrower: `peminjam@bookaroom.test` / `peminjam123` (category Mahasiswa, NRP `5025221001`)
 - 8 rooms (Ruang Sidang 1.2.1, Ruang Sidang 2.1.1, Ruang Seminar S2 1–3, Aula Estein, Aula Tesla, Ruang Rapat Dekanat)
 
 The seed is safe to run more than once; existing data is not duplicated.
@@ -102,11 +114,12 @@ Open http://localhost:3000.
 | Page | Access |
 | --- | --- |
 | `/` | Room calendar (public) |
+| `/cari` | Search for a free room (public) |
 | `/login`, `/register` | Sign in and register |
 | `/pengajuan/baru` | Booking form (signed in) |
-| `/riwayat` | Own booking history (signed in) |
-| `/admin` | Admin dashboard |
-| `/admin/ruangan` | Room management (admin) |
+| `/riwayat` | Own booking history with status timeline (signed in). `?id=` opens one request |
+| `/admin` | Admin dashboard. `?id=` opens one request |
+| `/admin/ruangan` | Room management, blocks and deactivation (admin) |
 
 The UI loads Pico CSS from a CDN, so the browser needs an internet connection. The interface text is in Indonesian.
 
@@ -132,7 +145,7 @@ Latest result: all tests pass with statement coverage above 95% (requirement: 70
 Technical notes:
 
 - Jest runs with `node --experimental-vm-modules` because `@nestjs/testing` 12 is an ES module. The flag is already in the scripts.
-- `MailService` is mocked in tests, so no email is sent.
+- `MailService` is mocked in the HTTP tests, so no email is sent. `test/mail.e2e-spec.ts` uses the real `MailService` without SMTP to check the rendered emails.
 - The tests wipe the whole database on every run, and refuse to run if `DATABASE_URL` is not a `_test` database.
 
 ## Folder structure
@@ -140,13 +153,16 @@ Technical notes:
 ```text
 src/
   auth/        register, login, refresh, logout, JWT and role guards
-  rooms/       room CRUD and photos
-  bookings/    requests, overlap check, approve/reject/cancel, calendar, admin stats
-  mail/        MailService (Nodemailer)
-  pages/       EJS page controller
-  prisma/      PrismaService
-  common/      time, upload, pagination and transform helpers
-views/         EJS templates (partials + pages)
+  rooms/         room CRUD, photos, free-room search, deactivate / activate
+  bookings/      requests, approve/reject/cancel, status history, calendar, admin stats,
+                 release-bookings.ts (shared by room blocks and deactivation)
+  availability/  AvailabilityService: "is this room free?", free gaps, suggestions
+  blocks/        room blocks with two-step confirmation
+  mail/          MailService (Nodemailer + EJS email templates)
+  pages/         EJS page controller
+  prisma/        PrismaService
+  common/        ClockService, time, upload, pagination and transform helpers
+views/           EJS templates (partials, pages, emails)
 public/        frontend CSS and JavaScript
 prisma/        schema.prisma, migrations, seed.ts
 test/          E2E tests and helpers

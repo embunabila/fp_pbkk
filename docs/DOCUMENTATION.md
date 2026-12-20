@@ -12,16 +12,18 @@ BookARoom is a campus room booking website. Rooms used to be booked over chat an
 
 The solution:
 
-- A **public calendar** showing which rooms are taken each day.
-- A **booking form** with a PDF letter attached, which rejects clashing schedules right away.
-- An **admin approval flow** with an automatic email at every status change.
-- A **booking history** for borrowers, with status and rejection reasons.
+- A **public calendar** showing which rooms are taken or blocked each day.
+- A **room search** that lists free rooms that fit, best fit first.
+- A **booking form** with a PDF letter attached, which rejects clashing schedules right away and suggests other rooms or times.
+- An **admin approval flow** with an HTML email at every status change.
+- A **booking history** for borrowers, with a status timeline and the reasons for rejection or cancellation.
+- **Room blocks and deactivation** for the admin, which release affected bookings only after a second confirmation.
 
 ### User roles
 
 | Role | How to get it | Access |
 | --- | --- | --- |
-| Guest | Not signed in | View the calendar and the room list |
+| Guest | Not signed in | View the calendar, the room list and the room search |
 | Borrower | Register at `/register` | Submit bookings, view and cancel their own requests |
 | Admin | Created by the database seed (cannot self-register) | Everything a borrower can do, plus processing all requests, statistics and room management |
 
@@ -34,16 +36,21 @@ The solution:
 | View all requests and statistics | 401 | 403 | ✓ |
 | Approve / reject | 401 | 403 | ✓ |
 | Create / update / delete rooms | 401 | 403 | ✓ |
+| Block, deactivate or activate a room | 401 | 403 | ✓ |
+
+Besides the role, every user has a **category**: Mahasiswa (student, NRP), Dosen (lecturer, NIP/NPP) or Tendik (staff, NIP/NPP). The category is personal data shown to the admin; it does not change access rights. Access is controlled only by the role.
 
 ## 2. Features (user stories)
 
-There are 7 user stories. Every criterion below is covered by an E2E test in `test/`.
+There are 10 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-10 added in v2. Every criterion below is covered by a test in `test/`.
 
 ### US-1. Registration and login (everyone)
 
 As a user, I can register and sign in so that I can submit bookings.
 
-- Email must be valid and unique (409 if taken, case-insensitive). Password must be at least 8 characters. Name and organization are required (400).
+- Email must be valid and unique (409 if taken, case-insensitive). Password must be at least 8 characters. Name is required (400).
+- The user picks a category and fills in an ID number: Mahasiswa needs a 10-digit NRP; Dosen and Tendik need an 8 to 20-digit NIP/NPP (non-civil-servant staff have a different format from the 18-digit NIP). A wrong format or unknown category returns 400; an ID number that is already used returns 409.
+- The organization is no longer asked at registration (v1 had it). It is filled in on each booking, because one person can book for different organizations.
 - Passwords are hashed with bcrypt and never returned in a response.
 - Login returns an access token (15 minutes) in the body and sets a refresh token (7 days) in an httpOnly cookie.
 - `POST /auth/refresh` reads the cookie and issues a new access token. The refresh token is rotated on every use, so the old one stops working immediately.
@@ -55,8 +62,8 @@ As an admin, I can create, update and delete rooms and their photos.
 
 - Room data: name, building, capacity, facilities, photo, active status.
 - The photo is optional; if uploaded it must be JPG/PNG up to 2 MB. Other types return 400, larger files 413.
-- A room with bookings (upcoming or past) cannot be deleted (409). The alternative is to deactivate it.
-- Inactive rooms are hidden from the calendar and cannot be booked.
+- A room with bookings (upcoming or past) cannot be deleted (409). The alternative is to deactivate it (US-9).
+- Inactive rooms are hidden from the calendar and cannot be booked. `isActive` cannot be changed through `PATCH /rooms/:id` (400); it goes through `POST /rooms/:id/deactivate` and `/activate`, so the confirmation step cannot be skipped.
 
 ### US-3. View the calendar (everyone)
 
@@ -64,6 +71,7 @@ As anyone, I can see which rooms are taken on a given day.
 
 - A 07:00–21:00 timeline per room, with a date picker.
 - Only APPROVED bookings are shown: time, activity name, organization. The borrower's email and phone number are never sent.
+- Room blocks are shown as grey striped blocks with their reason ("Tidak tersedia · Renovasi").
 - Can be filtered by building and searched by room name or facility.
 - Clicking an empty spot opens the booking form with the room, date and hour filled in.
 
@@ -75,7 +83,8 @@ As a borrower, I fill in a form and attach a PDF letter.
 - The letter must be a PDF (checked by file content) up to 2 MB. Not a PDF returns 400, too large returns 413.
 - Rejected with 400 if: the start time has passed (Jakarta time), end time ≤ start time, outside 07:00–21:00, or participants exceed the room capacity.
 - Rejected with 404 if the room does not exist or is inactive.
-- Rejected with 409 if it overlaps an APPROVED booking.
+- Rejected with 409 if it overlaps an APPROVED booking or a room block. For a block, the message includes the block reason.
+- The 409 response carries suggestions: `{ message, reason: "BOOKED" | "BLOCKED", alternatives: { rooms, times } }`. `rooms` are up to 3 other free rooms that fit, same building first; `times` are up to 3 other start times in the same room with the same duration, closest to the requested time first. The form shows them as buttons that fill in the form.
 - If another PENDING request overlaps, the booking is still accepted and the response includes a `warning`.
 - On success: status PENDING (201) and the admin receives an email.
 
@@ -84,20 +93,22 @@ As a borrower, I fill in a form and attach a PDF letter.
 As an admin, I process requests and the borrower receives the result by email.
 
 - The admin can view request details and open the PDF letter.
-- Approval re-checks for overlaps inside a transaction with a per-room lock (409 if it now clashes).
+- Approval re-checks for overlaps and room blocks inside a transaction with a per-room lock (409 if it now clashes).
 - Approving a request whose start time has passed is rejected (400).
 - Rejection requires a reason (400 if empty or only spaces), and the reason is included in the rejection email.
 - Only PENDING requests can be processed (400 otherwise).
 - The detail of a PENDING request shows a `nowConflicting` flag when it now clashes with an approved booking.
 
-### US-6. History and cancellation (borrower)
+### US-6. History, status timeline and cancellation (borrower)
 
-As a borrower, I see the status of all my requests and can cancel those that have not started.
+As a borrower, I see the status of all my requests, how each one progressed, and can cancel those that have not started.
 
 - The request list shows status and rejection reason, with a status filter and pagination.
-- PENDING or APPROVED requests whose start time has not passed can be cancelled.
+- The detail shows a timeline, like a parcel tracker: Submitted → Approved / Rejected / Cancelled → Finished. Each step has its time, who did it and, if any, the reason. `GET /bookings/:id` returns the `events` in order.
+- "Finished" is not stored; it is computed (APPROVED and the end time has passed, Jakarta time).
+- PENDING or APPROVED requests whose start time has not passed can be cancelled. A reason is required (400 if empty or only spaces, max 500 characters); it is stored in `cancel_reason` and in the history.
 - Cancelling or opening someone else's request returns 403.
-- If the admin cancels, the borrower receives an email; if the borrower cancels, the admin receives an email.
+- If the admin cancels, the borrower receives an email; if the borrower cancels, the admin receives an email. Both include the reason.
 
 ### US-7. Admin dashboard (admin)
 
@@ -106,34 +117,70 @@ As an admin, I search and filter all requests quickly.
 - Summary counts: PENDING, APPROVED, REJECTED, CANCELLED.
 - Search by activity name or organization. Filter by status, room and date range.
 - Pagination with `?page=&limit=`; the response includes `total`.
+- The detail panel shows the borrower's category and ID number, and the status timeline.
+
+### US-8. Block a room (admin)
+
+As an admin, I can mark a room as unavailable for a date range, for example for renovation or exams.
+
+- Fields: date range (max 31 days, not in the past), whole day or a time range within 07:00–21:00, and a required reason (max 200 characters).
+- **Step 1:** if PENDING or APPROVED bookings overlap the block, nothing is saved. The response is 409 with the list of affected bookings (`affected`).
+- **Step 2:** the admin confirms by sending the same data with `confirm: true` and `expectedIds` (the ids shown in step 1). In one transaction the block is saved, APPROVED bookings become CANCELLED and PENDING requests become REJECTED, with the reason "Ruangan diblokir: …" and a history event. Each borrower gets an email after the transaction commits.
+- If the affected list changed between the two steps (for example a new request came in), the server answers 409 again with the new list. The admin never cancels a booking they did not see.
+- Blocks are listed per room (public) and can be deleted by the admin. Deleting a block does not restore cancelled bookings; the dialog says so.
+
+### US-9. Deactivate a room (admin)
+
+As an admin, I can take a room out of use, and every borrower with an upcoming booking in that room is told.
+
+- A reason is required.
+- Same two steps as US-8. Affected bookings are those in the room that have not started yet; one that is already running is left alone.
+- On confirmation the room becomes inactive, APPROVED bookings are cancelled and PENDING requests rejected with "Ruangan dinonaktifkan: …", with history events and emails.
+- Activating the room again needs no confirmation.
+
+### US-10. Smart room search (borrower)
+
+As a borrower, I say what I need and see which rooms are free, instead of guessing.
+
+- `/cari` asks for date, time, number of participants, facilities and building.
+- Only active rooms that fit, have every requested facility (case-insensitive) and are free (no APPROVED booking or block) are returned.
+- Results are sorted by fewest spare seats, so a 10-person meeting gets a meeting room before a 150-seat hall.
+- Each result has `spareSeats` and `pendingCount` (other requests waiting for the same time, shown as a warning).
+- The same schedule rules as a booking apply (400 for a past time, end ≤ start, or outside 07:00–21:00).
+- "Ajukan" on a result opens the booking form with everything filled in.
 
 ### Technical requirements
 
 | Requirement | Implementation |
 | --- | --- |
-| CRUD RESTful API | Rooms: `POST/GET/PATCH/DELETE /rooms`. Bookings: create, read, status updates (approve/reject/cancel) |
-| Email | Nodemailer + Mailtrap: new request, approved, rejected, cancelled |
+| CRUD RESTful API | Rooms: `POST/GET/PATCH/DELETE /rooms`. Bookings: create, read, status updates (approve/reject/cancel). Room blocks: create, list, delete |
+| Email | Nodemailer + Mailtrap, HTML templates rendered with EJS plus a plain-text version: new request, approved, rejected, cancelled, room unavailable (blocked or deactivated) |
 | File upload | Room photos (JPG/PNG) and request letters (PDF), stored locally, up to 2 MB, checked by magic bytes |
 | Authentication & authorization | JWT access + refresh token, `JwtAuthGuard` (401), `RolesGuard` (403), ownership check in the service (403) |
-| Search & filtering | `/rooms` (name, building, capacity, facility), admin `/bookings` (activity/organization, status, room, dates), `/bookings/me` (status), all paginated |
-| E2E tests | 6 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
+| Search & filtering | `/rooms` (name, building, capacity, facility), `/rooms/available` (free rooms by time, participants, facilities, building), admin `/bookings` (activity/organization, status, room, dates), `/bookings/me` (status), lists paginated |
+| E2E tests | 9 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
 
 ## 3. Database schema
 
-PostgreSQL with Prisma. There are three tables. A user has many bookings, a room has many bookings, and the admin who processed a request is stored in `bookings.reviewed_by`.
+PostgreSQL with Prisma. There are five tables. A user has many bookings, a room has many bookings, and the admin who processed a request is stored in `bookings.reviewed_by`. v2 added `booking_events` (status history) and `room_blocks`.
 
 ```mermaid
 erDiagram
     users ||--o{ bookings : "submits (user_id)"
     users ||--o{ bookings : "reviews (reviewed_by)"
     rooms ||--o{ bookings : "is booked in (room_id)"
+    bookings ||--o{ booking_events : "has history (booking_id)"
+    users ||--o{ booking_events : "acts (actor_id)"
+    rooms ||--o{ room_blocks : "is blocked (room_id)"
+    users ||--o{ room_blocks : "creates (created_by)"
 
     users {
         uuid id PK
         string name
         string email UK
         string password_hash
-        string organization
+        enum user_type "MAHASISWA | DOSEN | TENDIK"
+        string id_number UK "NRP or NIP/NPP"
         string phone "nullable"
         enum role "PEMINJAM | ADMIN"
         string refresh_token_hash "nullable, SHA-256"
@@ -164,8 +211,30 @@ erDiagram
         string letter_path
         enum status "PENDING | APPROVED | REJECTED | CANCELLED"
         string reject_reason "nullable"
+        string cancel_reason "nullable"
         uuid reviewed_by FK "nullable"
         timestamp reviewed_at "nullable"
+        timestamp created_at
+    }
+
+    booking_events {
+        uuid id PK
+        uuid booking_id FK "cascade"
+        enum type "SUBMITTED | APPROVED | REJECTED | CANCELLED"
+        uuid actor_id FK "nullable"
+        string note "nullable, the reason"
+        timestamp created_at
+    }
+
+    room_blocks {
+        uuid id PK
+        uuid room_id FK
+        date date_from
+        date date_to
+        varchar5 start_time "HH:mm"
+        varchar5 end_time "HH:mm"
+        string reason
+        uuid created_by FK
         timestamp created_at
     }
 ```
@@ -176,6 +245,9 @@ Schema notes:
 - `date` is stored as `DATE` and times as `HH:mm` strings. This format compares correctly as plain strings (`"09:30" < "10:00"`), so the overlap query is simply `start_time < end AND end_time > start`.
 - There is one `refresh_token_hash` per user, so signing in on a new device ends the old session. This is intentional, to keep it simple.
 - Relations use the default `onDelete` (restrict). A room with bookings must not disappear; the service returns 409 before the database refuses.
+- A block covers every day from `date_from` to `date_to`, with the same hours each day. A whole-day block is stored as 07:00–21:00, so the same overlap query works for bookings and blocks.
+- `booking_events` is written in the same transaction as the status change, so the status and its history never disagree. Deleting a booking deletes its events (`onDelete: Cascade`).
+- v1 had `users.organization`; v2 replaced it with `user_type` and `id_number`. The migration was applied to a freshly reset and seeded database, so there were no old bookings that needed a back-filled history.
 - `PEMINJAM` is the Indonesian word for borrower.
 - Full definition: [`prisma/schema.prisma`](../prisma/schema.prisma).
 
@@ -188,8 +260,10 @@ Schema notes:
 | PENDING | REJECTED | Admin | To borrower: rejected + reason |
 | PENDING / APPROVED | CANCELLED | Borrower | To admin: cancelled |
 | PENDING / APPROVED | CANCELLED | Admin | To borrower: cancelled by admin |
+| APPROVED | CANCELLED | Admin (room block or deactivation) | To borrower: room unavailable + reason |
+| PENDING | REJECTED | Admin (room block or deactivation) | To borrower: room unavailable + reason |
 
-REJECTED and CANCELLED are final. Cancellation is only allowed before the start time.
+REJECTED and CANCELLED are final. Cancellation is only allowed before the start time. Every change is also stored as a row in `booking_events`.
 
 ## 4. API endpoints
 
@@ -203,23 +277,31 @@ Every list accepts `?page=` (default 1) and `?limit=` (default 10, max 50) and r
 | POST | `/auth/logout` | Signed in | 200, 401 |
 | GET | `/auth/me` | Signed in | 200, 401 |
 | GET | `/rooms?search=&building=&minCapacity=&facility=&includeInactive=&page=&limit=` | Public | 200, 400 |
+| GET | `/rooms/available?date=&startTime=&endTime=&participants=&facilities=&building=` | Public | 200, 400 |
 | GET | `/rooms/:id` | Public | 200, 400, 404 |
 | POST | `/rooms` (multipart, field `photo`) | Admin | 201, 400, 401, 403, 413 |
 | PATCH | `/rooms/:id` (multipart, `photo` optional) | Admin | 200, 400, 403, 404, 413 |
 | DELETE | `/rooms/:id` | Admin | 200, 403, 404, 409 |
+| POST | `/rooms/:id/deactivate` (body `reason`, `confirm`, `expectedIds`) | Admin | 200, 400, 401, 403, 404, 409 (+ `affected`) |
+| POST | `/rooms/:id/activate` | Admin | 200, 403, 404 |
+| POST | `/rooms/:id/blocks` (body `dateFrom`, `dateTo`, `allDay` or `startTime`/`endTime`, `reason`, `confirm`, `expectedIds`) | Admin | 201, 400, 401, 403, 404, 409 (+ `affected`) |
+| GET | `/rooms/:id/blocks?from=&to=` | Public | 200, 404 |
+| DELETE | `/room-blocks/:id` | Admin | 200, 403, 404 |
 | GET | `/uploads/rooms/:file` | Public | 200, 404 |
-| GET | `/calendar?date=&building=` | Public (APPROVED only) | 200, 400 |
-| POST | `/bookings` (multipart, field `letter`) | Signed in | 201, 400, 401, 404, 409, 413 |
+| GET | `/calendar?date=&building=` | Public (APPROVED bookings and blocks) | 200, 400 |
+| POST | `/bookings` (multipart, field `letter`) | Signed in | 201, 400, 401, 404, 409 (+ `alternatives`), 413 |
 | GET | `/bookings/me?status=&page=&limit=` | Signed in | 200, 400 |
 | GET | `/bookings?search=&status=&roomId=&from=&to=&page=&limit=` | Admin | 200, 403 |
-| GET | `/bookings/:id` | Owner / admin | 200, 403, 404 |
+| GET | `/bookings/:id` (includes `events`) | Owner / admin | 200, 403, 404 |
 | GET | `/bookings/:id/letter` | Owner / admin | 200, 403, 404 |
 | PATCH | `/bookings/:id/approve` | Admin | 200, 400, 403, 404, 409 |
 | PATCH | `/bookings/:id/reject` (body `reason`) | Admin | 200, 400, 403, 404 |
-| PATCH | `/bookings/:id/cancel` | Owner / admin | 200, 400, 403, 404 |
+| PATCH | `/bookings/:id/cancel` (body `reason`) | Owner / admin | 200, 400, 403, 404 |
 | GET | `/admin/stats` | Admin | 200, 403 |
 
-Web pages (EJS) are served at `/`, `/login`, `/register`, `/pengajuan/baru` (new booking), `/riwayat` (history), `/admin` and `/admin/ruangan` (rooms). Pages are only shells; data is loaded in the browser through the API above, so access control stays in the API guards.
+`/rooms/available` is declared before `/rooms/:id` in the controller; otherwise NestJS would treat "available" as an id and `ParseUUIDPipe` would answer 400.
+
+Web pages (EJS) are served at `/`, `/cari` (room search), `/login`, `/register`, `/pengajuan/baru` (new booking), `/riwayat` (history), `/admin` and `/admin/ruangan` (rooms). Pages are only shells; data is loaded in the browser through the API above, so access control stays in the API guards.
 
 ## 5. Security
 
@@ -229,8 +311,9 @@ Web pages (EJS) are served at `/`, `/login`, `/register`, `/pengajuan/baru` (new
 | Token theft through XSS | Access token only in JavaScript memory; refresh token in an `httpOnly`, `sameSite=lax`, `path=/auth` cookie |
 | Reused old tokens | Refresh tokens are rotated and stored as SHA-256 hashes; logout removes them |
 | Injecting an admin role at registration | `ValidationPipe` with `whitelist` + `forbidNonWhitelisted` rejects fields not in the DTO (400) |
-| SQL injection | All queries go through Prisma; raw queries (approval lock, facility filter) use tagged templates that send values as parameters |
-| XSS | User text is escaped in EJS (`<%= %>`), in frontend JavaScript (`UI.esc`) and in emails |
+| SQL injection | All queries go through Prisma; raw queries (room lock, facility filter) use tagged templates that send values as parameters |
+| XSS | User text is escaped in EJS pages and email templates (`<%= %>`) and in frontend JavaScript (`UI.esc`). A test renders an email with `<script>` in the activity name and checks that it is escaped |
+| Releasing bookings the admin did not see | Room blocks and deactivation only proceed when `expectedIds` matches the bookings affected right now |
 | Malicious uploads | 2 MB limit (413), MIME type check (400), magic-byte content check (400), file renamed to a UUID (safe from path traversal) |
 | Letters contain personal data | PDF letters are not served as static files; they are only available through `/bookings/:id/letter`, behind the guards |
 | CORS | Enabled only for the origin in `FRONTEND_URL`, with `credentials: true` |
@@ -250,6 +333,15 @@ Web pages (EJS) are served at `/`, `/login`, `/register`, `/pengajuan/baru` (new
 | Room photos served by our own endpoint | The file name is validated (UUID + `.png`/`.jpg`) before it is read from disk |
 | Emails and text input normalized in the DTOs | Emails are stored in lower case so `Budi@x.com` and `budi@x.com` are the same account; text containing only spaces is rejected |
 | Prisma 6 | Prisma 7 and later require `prisma.config.ts` and a driver adapter |
+| One `AvailabilityService` answers "is room X free on date Y from A to B?" | Bookings, approval, room blocks, search and suggestions all need the same answer, which must count both APPROVED bookings and blocks. Keeping the rule in one place means it cannot drift between features |
+| `busySlots` loads all busy slots for many rooms in 2 queries | Searching 8 rooms costs 2 queries instead of 16 (no N+1 problem) |
+| `ClockService` provides "now" | Time is injected through NestJS dependency injection, so a test can replace it with a fixed time |
+| Status history written in the same transaction as the status change | The status and its history can never disagree |
+| Two-step confirmation with `expectedIds` for blocks and deactivation | Safe from a wrong click, but the admin does not have to cancel bookings one by one. The second step is checked against the current data, so a request that arrived in between is never released silently |
+| `release-bookings.ts` shared by blocks and deactivation | Same rules, written once |
+| Category validation in one custom `ValidateBy` decorator | With class-validator, when one `@ValidateIf` on a property is false, all validators on that property are skipped, so two `@ValidateIf` + `@Matches` pairs (one per category) would not work |
+| `isActive` removed from `PATCH /rooms/:id` | Deactivating must go through the confirmation; otherwise there would be a way around it |
+| Emails as EJS templates with tables and inline CSS | The same template engine as the pages, with automatic escaping. Gmail and Outlook ignore `<style>`, flexbox and grid, so the layout is a table with inline styles, max 560 px wide, plus a plain-text version |
 
 ## 7. Features not implemented
 
@@ -258,16 +350,23 @@ Web pages (EJS) are served at `/`, `/login`, `/register`, `/pengajuan/baru` (new
 | Reminder email one day before (cron) | Limited time; emails at every status change already cover the main notifications |
 | Signing in on several devices at once | One refresh token per user keeps it simple; signing in on a new device ends the old session |
 | Real building, capacity and facility data | The seed uses estimates; the admin can change them on the room management page |
+| Verifying NRP / NIP against official campus data | Only the format is checked. Real verification needs the campus SSO, which is not available to this project |
+| "Free now" home page and room detail page | Planned for v2 but left out to fit the time |
+| Google Calendar-style month and week views (FullCalendar) | Planned for v2 but left out to fit the time; the day view shows bookings and blocks |
+| Booking rules per category (e.g. a room only for lecturers) | Optional idea, not built |
 
 ## 8. Tests
 
 | File | Coverage |
 | --- | --- |
-| `test/auth.e2e-spec.ts` | Register, login, refresh (rotation), logout, me |
-| `test/rooms.e2e-spec.ts` | Room CRUD, RBAC, photo upload (PNG, non-image, fake PNG, > 2 MB), search, filters, pagination |
-| `test/bookings.e2e-spec.ts` | Submitting, letter upload, schedule validation, overlaps and exact boundaries, history, detail, letter, calendar |
-| `test/booking-flow.e2e-spec.ts` | Approval (including two simultaneous approvals), rejection, cancellation, admin list, statistics, and the full flow register → login → submit + PDF → approve → shown on the calendar |
+| `test/auth.e2e-spec.ts` | Register (categories, ID number format, duplicate ID number), login, refresh (rotation), logout, me |
+| `test/rooms.e2e-spec.ts` | Room CRUD, RBAC, photo upload (PNG, non-image, fake PNG, > 2 MB), search, filters, pagination, deactivate with two-step confirmation, activate |
+| `test/bookings.e2e-spec.ts` | Submitting, letter upload, schedule validation, overlaps and exact boundaries, suggestions on a clash, history, detail, letter, calendar |
+| `test/booking-flow.e2e-spec.ts` | Approval (including two simultaneous approvals), rejection, cancellation with a reason, status history, admin list, statistics, and the full flow register → login → submit + PDF → approve → shown on the calendar |
+| `test/blocks.e2e-spec.ts` | Room blocks: two-step confirmation, stale `expectedIds`, effect on submitting and approving, calendar, RBAC, validation, list and delete |
+| `test/availability.e2e-spec.ts` | Free-room search: capacity, facilities, building, approved bookings, blocks, sort order, `pendingCount`, validation |
+| `test/mail.e2e-spec.ts` | Rendered emails (recipient, subject, Indonesian date, link, reason, plain text), HTML escaping, sending without SMTP |
 | `test/pages.e2e-spec.ts` | All EJS pages and static files |
 | `test/input-normalization.e2e-spec.ts` | Case-insensitive email, whitespace-only rejection reason, facility filter |
 
-Each test file follows the lifecycle from the assignment: `beforeAll` creates the test app with the same setup as `main.ts`, `beforeEach` empties the database and creates users and tokens, and `afterAll` cleans the database and closes the app. `MailService` is replaced by a mock so tests can check which emails were sent without sending any.
+Each test file follows the lifecycle from the assignment: `beforeAll` creates the test app with the same setup as `main.ts`, `beforeEach` empties the database and creates users and tokens, and `afterAll` cleans the database and closes the app. `MailService` is replaced by a mock so tests can check which emails were sent without sending any; `test/mail.e2e-spec.ts` is the exception and checks the real templates.

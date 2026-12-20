@@ -216,4 +216,7 @@
   loadStats();
   loadRoomOptions();
   load();
+  // Link from an email: /admin?id=<booking id> opens that booking right away.
+  const linkedId = new URLSearchParams(location.search).get('id');
+  if (linkedId) openDetail(linkedId);
 })();
