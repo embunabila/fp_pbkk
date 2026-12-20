@@ -1,126 +1,154 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# BookARoom
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A campus room booking website, built as the Framework Programming (PBKK) final project (Custom Project).
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are taken on a calendar. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email.
 
-## Description
+- Full documentation (idea, 7 user stories, database schema, endpoints, design decisions): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+- Demo video: see [`youtube.link`](youtube.link)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Features
 
-## Project setup
+| Role | What they can do |
+| --- | --- |
+| Guest | View the room calendar (approved bookings only), register, sign in |
+| Borrower | Submit a booking with a PDF letter, view their history and status, cancel requests that have not started |
+| Admin | Dashboard with statistics, search and filter requests, open letters, approve, reject with a reason, cancel, manage rooms and their photos |
 
-```bash
-$ pnpm install
-```
+Key rules:
 
-## Compile and run the project
+- A schedule that overlaps an **APPROVED** booking is rejected (409). Overlapping a **PENDING** request is still accepted, with a warning.
+- Approval runs inside a transaction with a per-room lock, so two simultaneous approvals for overlapping times cannot both succeed.
+- All time rules use the Asia/Jakarta time zone, whatever the server's time zone is.
+- Uploads are checked in three layers: size (413), MIME type (400) and file content / magic bytes (400).
+- Emails are case-insensitive, and text fields containing only spaces are rejected.
 
-```bash
-# development
-$ pnpm run start
+## Tech stack
 
-# watch mode
-$ pnpm run start:dev
+| Part | Choice |
+| --- | --- |
+| Backend | NestJS 12 (Express) |
+| Database | PostgreSQL + Prisma 6 |
+| Frontend | EJS rendered by NestJS, Pico CSS, plain JavaScript |
+| Auth | JWT: 15-minute access token (kept in browser memory), 7-day refresh token (httpOnly cookie, rotated) |
+| Upload | Multer, stored locally in `uploads/` |
+| Email | Nodemailer + Mailtrap Sandbox |
+| Tests | Jest + Supertest + `@nestjs/testing` (E2E) |
+| Package manager | pnpm |
 
-# production mode
-$ pnpm run start:prod
-```
+## Requirements
 
-## Run tests
+- Node.js 24 (tested with 24.22)
+- pnpm 10
+- PostgreSQL 16 or newer (tested with 18)
+- A [Mailtrap](https://mailtrap.io) account (optional; without SMTP, emails are only logged)
 
-```bash
-# unit tests
-$ pnpm run test
-
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Installation
 
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+git clone https://github.com/embunabila/fp_pbkk.git
+cd fp_pbkk
+pnpm install
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+Create two databases, one for the app and one for tests only:
 
 ```bash
-$ npx @nestjs/observe link
+psql -U postgres -c "CREATE DATABASE bookaroom;" -c "CREATE DATABASE bookaroom_test;"
 ```
 
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+Copy the example environment files, then fill in the values:
 
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
+```bash
+cp .env.example .env
+cp .env.test.example .env.test
+```
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+On Windows PowerShell, use `copy .env.example .env` and `copy .env.test.example .env.test`.
 
-## Resources
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection. In `.env.test` it must point to a database whose name ends with `_test` |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Two different random strings, e.g. from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin account created by the seed |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | SMTP credentials from Mailtrap: Sandboxes → your sandbox → Integration → SMTP |
+| `UPLOAD_DIR` | Upload folder. Defaults to `uploads` |
+| `TZ` | `Asia/Jakarta` |
 
-Check out a few resources that may come in handy when working with NestJS:
+## Database: migrate and seed
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```bash
+pnpm prisma migrate deploy
+pnpm prisma generate
+pnpm prisma db seed
+```
 
-## Support
+The seed creates:
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- 1 admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
+- 1 sample borrower: `peminjam@bookaroom.test` / `peminjam123`
+- 8 rooms (Ruang Sidang 1.2.1, Ruang Sidang 2.1.1, Ruang Seminar S2 1–3, Aula Estein, Aula Tesla, Ruang Rapat Dekanat)
 
-## Stay in touch
+The seed is safe to run more than once; existing data is not duplicated.
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## Running the app
 
-## License
+```bash
+pnpm start:dev
+```
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Open http://localhost:3000.
+
+| Page | Access |
+| --- | --- |
+| `/` | Room calendar (public) |
+| `/login`, `/register` | Sign in and register |
+| `/pengajuan/baru` | Booking form (signed in) |
+| `/riwayat` | Own booking history (signed in) |
+| `/admin` | Admin dashboard |
+| `/admin/ruangan` | Room management (admin) |
+
+The UI loads Pico CSS from a CDN, so the browser needs an internet connection. The interface text is in Indonesian.
+
+## Running the tests
+
+All tests are E2E tests in `test/`, using the database from `.env.test`.
+
+```bash
+pnpm test:cov
+```
+
+This prepares the tables in the test database (`prisma migrate deploy`), runs every test file one at a time, then prints backend coverage. The HTML report is in `coverage/lcov-report/index.html`.
+
+| Command | What it runs |
+| --- | --- |
+| `pnpm test:cov` | All tests + coverage report (main command) |
+| `pnpm test` or `pnpm test:e2e` | The same tests, without the coverage report |
+
+The project has no separate unit tests (`*.spec.ts`); all testing is done through E2E tests (`*.e2e-spec.ts`) that call real HTTP endpoints.
+
+Latest result: all tests pass with statement coverage above 95% (requirement: 70%).
+
+Technical notes:
+
+- Jest runs with `node --experimental-vm-modules` because `@nestjs/testing` 12 is an ES module. The flag is already in the scripts.
+- `MailService` is mocked in tests, so no email is sent.
+- The tests wipe the whole database on every run, and refuse to run if `DATABASE_URL` is not a `_test` database.
+
+## Folder structure
+
+```text
+src/
+  auth/        register, login, refresh, logout, JWT and role guards
+  rooms/       room CRUD and photos
+  bookings/    requests, overlap check, approve/reject/cancel, calendar, admin stats
+  mail/        MailService (Nodemailer)
+  pages/       EJS page controller
+  prisma/      PrismaService
+  common/      time, upload, pagination and transform helpers
+views/         EJS templates (partials + pages)
+public/        frontend CSS and JavaScript
+prisma/        schema.prisma, migrations, seed.ts
+test/          E2E tests and helpers
+docs/          Custom Project documentation
+```

@@ -3,7 +3,7 @@ import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
-// Data perkiraan. Ganti gedung, kapasitas, dan fasilitas kalau data asli sudah ada.
+// Estimated data: replace building, capacity and facilities once the real data is known.
 const rooms = [
   { name: 'Ruang Sidang 1.2.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'] },
   { name: 'Ruang Sidang 2.1.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'] },
@@ -16,13 +16,14 @@ const rooms = [
 ];
 
 async function main() {
-  const adminEmail = process.env.ADMIN_EMAIL;
+  // Lower case, matching how the app stores emails.
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD;
   if (!adminEmail || !adminPassword) {
     throw new Error('ADMIN_EMAIL dan ADMIN_PASSWORD wajib diisi di .env');
   }
 
-  // Admin: upsert supaya seed bisa dijalankan berkali-kali tanpa error email dobel.
+  // Upsert so the seed can run again without duplicate-email errors.
   await prisma.user.upsert({
     where: { email: adminEmail },
     update: {},
@@ -35,7 +36,7 @@ async function main() {
     },
   });
 
-  // Satu peminjam contoh untuk demo.
+  // Sample borrower for the demo.
   await prisma.user.upsert({
     where: { email: 'peminjam@bookaroom.test' },
     update: {},
@@ -48,7 +49,7 @@ async function main() {
     },
   });
 
-  // Ruangan: hanya dibuat kalau namanya belum ada.
+  // Rooms are created only if their name does not exist yet.
   for (const room of rooms) {
     const exists = await prisma.room.findFirst({ where: { name: room.name } });
     if (!exists) {

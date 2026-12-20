@@ -14,12 +14,13 @@ export class RoomsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll(q: RoomQueryDto) {
+    const facilityIds = q.facility ? await this.roomIdsWithFacility(q.facility) : undefined;
     const where: Prisma.RoomWhereInput = {
       ...(q.includeInactive ? {} : { isActive: true }),
       ...(q.search ? { name: { contains: q.search, mode: 'insensitive' } } : {}),
       ...(q.building ? { building: { equals: q.building, mode: 'insensitive' } } : {}),
       ...(q.minCapacity ? { capacity: { gte: q.minCapacity } } : {}),
-      ...(q.facility ? { facilities: { has: q.facility } } : {}),
+      ...(facilityIds ? { id: { in: facilityIds } } : {}),
     };
 
     const [data, total] = await this.prisma.$transaction([
@@ -55,7 +56,7 @@ export class RoomsService {
       where: { id },
       data: { ...dto, ...(photoPath ? { photoPath } : {}) },
     });
-    // Foto lama dihapus setelah foto baru tersimpan.
+    // Remove the old photo only after the new one is saved.
     if (photoPath && room.photoPath) await this.removePhoto(room.photoPath);
     return updated;
   }
@@ -74,7 +75,7 @@ export class RoomsService {
       throw new ConflictException('Ruangan masih punya booking mendatang. Nonaktifkan saja.');
     }
 
-    // Booking lama tetap disimpan sebagai riwayat, jadi ruangannya tidak boleh hilang.
+    // Past bookings are kept as history, so the room must stay.
     const history = await this.prisma.booking.count({ where: { roomId: id } });
     if (history > 0) {
       throw new ConflictException('Ruangan punya riwayat booking. Nonaktifkan saja.');
@@ -83,6 +84,15 @@ export class RoomsService {
     await this.prisma.room.delete({ where: { id } });
     if (room.photoPath) await this.removePhoto(room.photoPath);
     return { message: 'Ruangan dihapus' };
+  }
+
+  // Prisma's array filter `has` is case-sensitive, so match facilities in SQL.
+  // Tagged template: the value is sent as a parameter (no SQL injection).
+  private async roomIdsWithFacility(facility: string) {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM rooms
+      WHERE EXISTS (SELECT 1 FROM unnest(facilities) AS f WHERE lower(f) = lower(${facility.trim()}))`;
+    return rows.map((r) => r.id);
   }
 
   private async savePhoto(file?: Express.Multer.File) {
