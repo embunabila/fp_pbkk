@@ -1,7 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { RoomBlock } from '@prisma/client';
 import type { AuthUser } from '../auth/types';
-import { BOOKING_INCLUDE } from '../bookings/booking.types';
+import { affectedConflict, confirmedSame, notifyReleased, releaseBookings } from '../bookings/release-bookings';
 import { ClockService } from '../common/clock.service';
 import { fromDbDate, toDbDate } from '../common/time';
 import { MailService } from '../mail/mail.service';
@@ -44,19 +44,9 @@ export class BlocksService {
       });
 
       // Step 1 (no confirm) or a list that changed since the admin saw it: save nothing, show the list.
-      if (affected.length > 0 && !this.sameIds(affected.map((b) => b.id), dto)) {
-        throw new ConflictException({
-          message: `Ada ${affected.length} pengajuan di rentang ini`,
-          affected: affected.map((b) => ({
-            id: b.id,
-            activity: b.activity,
-            organization: b.organization,
-            date: fromDbDate(b.date),
-            startTime: b.startTime,
-            endTime: b.endTime,
-            status: b.status,
-          })),
-        });
+      const ids = affected.map((b) => b.id);
+      if (affected.length > 0 && !confirmedSame(ids, dto.confirm, dto.expectedIds)) {
+        throw affectedConflict(`Ada ${affected.length} pengajuan di rentang ini`, affected);
       }
 
       const block = await tx.roomBlock.create({
@@ -71,37 +61,12 @@ export class BlocksService {
         },
       });
 
-      // Step 2 (confirmed): approved bookings are cancelled, pending requests rejected, with history.
-      const note = `Ruangan diblokir: ${dto.reason}`;
-      for (const b of affected) {
-        const wasApproved = b.status === 'APPROVED';
-        await tx.booking.update({
-          where: { id: b.id },
-          data: wasApproved
-            ? { status: 'CANCELLED', cancelReason: note }
-            : { status: 'REJECTED', rejectReason: note, reviewedById: admin.id, reviewedAt: new Date() },
-        });
-        await tx.bookingEvent.create({
-          data: { bookingId: b.id, type: wasApproved ? 'CANCELLED' : 'REJECTED', actorId: admin.id, note },
-        });
-      }
-
-      return {
-        block,
-        affectedIds: affected.map((b) => b.id),
-        cancelled: affected.filter((b) => b.status === 'APPROVED').length,
-        rejected: affected.filter((b) => b.status === 'PENDING').length,
-      };
+      // Step 2 (confirmed): release the affected bookings in the same transaction.
+      const released = await releaseBookings(tx, affected, `Ruangan diblokir: ${dto.reason}`, admin.id);
+      return { block, ids, ...released };
     });
 
-    // Emails go out after the transaction has committed.
-    if (result.affectedIds.length > 0) {
-      const bookings = await this.prisma.booking.findMany({
-        where: { id: { in: result.affectedIds } },
-        include: BOOKING_INCLUDE,
-      });
-      for (const b of bookings) await this.mail.safeSend(() => this.mail.sendBlocked(b));
-    }
+    await notifyReleased(this.prisma, this.mail, result.ids, 'BLOCKED');
 
     return { block: this.toView(result.block), cancelled: result.cancelled, rejected: result.rejected };
   }
@@ -152,13 +117,6 @@ export class BlocksService {
       throw new BadRequestException('Jam selesai harus setelah jam mulai');
     }
     return { start, end };
-  }
-
-  // True only if the admin confirmed exactly the bookings that are affected now.
-  private sameIds(ids: string[], dto: CreateRoomBlockDto) {
-    if (dto.confirm !== true || !dto.expectedIds) return false;
-    const expected = new Set(dto.expectedIds);
-    return expected.size === ids.length && ids.every((id) => expected.has(id));
   }
 
   private toView(b: RoomBlock) {

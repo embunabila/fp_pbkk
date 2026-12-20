@@ -20,7 +20,7 @@ export const mailMock = {
   sendApproved: jest.fn(async (_booking: unknown) => undefined),
   sendRejected: jest.fn(async (_booking: unknown) => undefined),
   sendCancelled: jest.fn(async (_booking: unknown, _byAdmin: boolean) => undefined),
-  sendBlocked: jest.fn(async (_booking: unknown) => undefined),
+  sendRoomUnavailable: jest.fn(async (_booking: unknown, _cause: string) => undefined),
 };
 
 // Same global setup as main.ts.

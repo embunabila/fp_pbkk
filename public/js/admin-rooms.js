@@ -107,12 +107,15 @@
 
     if (toggleBtn) {
       const room = rooms.find((r) => r.id === toggleBtn.dataset.toggle);
-      const data = new FormData();
-      data.set('isActive', String(!room.isActive));
+      // Deactivating needs a reason and may release bookings, so it gets its own dialog.
+      if (room.isActive) {
+        openDeactivate(room);
+        return;
+      }
       UI.busy(toggleBtn, true);
       try {
-        await Api.request(`/rooms/${room.id}`, { method: 'PATCH', form: data });
-        UI.toast(room.isActive ? `${room.name} dinonaktifkan.` : `${room.name} diaktifkan.`);
+        await Api.request(`/rooms/${room.id}/activate`, { method: 'POST' });
+        UI.toast(`${room.name} diaktifkan.`);
         load();
       } catch (err) {
         UI.toast(err.message, 'error');
@@ -135,6 +138,82 @@
         UI.busy(deleteBtn, false);
       }
     }
+  });
+
+  // Step 1 of 2 for blocks and deactivation: list the bookings that would be released.
+  function affectedHtml(message, list, action) {
+    return `<strong>${UI.esc(message)}:</strong><ul>${list
+      .map((b) => `<li>${UI.esc(b.activity)} · ${UI.esc(b.organization)}, ${UI.esc(UI.formatDateShort(b.date))} ${UI.esc(b.startTime)}–${UI.esc(b.endTime)} ${UI.statusBadge(b.status)}</li>`)
+      .join('')}</ul>Kalau ${action}, booking yang disetujui akan dibatalkan dan pengajuan yang menunggu akan ditolak. Peminjamnya diberi tahu lewat email.`;
+  }
+
+  function releasedText(res) {
+    const parts = [];
+    if (res.cancelled) parts.push(`${res.cancelled} booking dibatalkan`);
+    if (res.rejected) parts.push(`${res.rejected} pengajuan ditolak`);
+    return parts.length ? ` ${parts.join(', ')}; peminjam diberi tahu lewat email.` : '';
+  }
+
+  // ---- Deactivate ----
+  const deactDialog = document.getElementById('deactivate-dialog');
+  const deactForm = document.getElementById('deactivate-form');
+  const deactAffected = document.getElementById('deactivate-affected');
+  const deactSubmit = document.getElementById('deactivate-submit');
+  let deactRoom = null;
+  let deactIds = null; // set after step 1
+
+  function resetDeactConfirm() {
+    deactIds = null;
+    deactAffected.hidden = true;
+    deactSubmit.textContent = 'Nonaktifkan';
+    deactSubmit.classList.remove('contrast');
+  }
+
+  function openDeactivate(room) {
+    deactRoom = room;
+    document.getElementById('deactivate-title').textContent = `Nonaktifkan ${room.name}`;
+    deactForm.reset();
+    resetDeactConfirm();
+    UI.hideError('deactivate-error');
+    deactDialog.showModal();
+  }
+
+  // Changing the reason after the warning means confirming again.
+  deactForm.addEventListener('input', () => {
+    if (deactIds) resetDeactConfirm();
+  });
+
+  deactForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    UI.hideError('deactivate-error');
+
+    const body = { reason: deactForm.reason.value.trim() };
+    if (deactIds) Object.assign(body, { confirm: true, expectedIds: deactIds });
+
+    UI.busy(deactSubmit, true);
+    try {
+      const res = await Api.request(`/rooms/${deactRoom.id}/deactivate`, { method: 'POST', body });
+      deactDialog.close();
+      UI.toast(`${deactRoom.name} dinonaktifkan.${releasedText(res)}`);
+      load();
+    } catch (err) {
+      if (err.status === 409 && err.data?.affected) {
+        const list = err.data.affected;
+        deactIds = list.map((b) => b.id);
+        deactAffected.innerHTML = affectedHtml(err.message, list, 'dinonaktifkan');
+        deactAffected.hidden = false;
+        deactSubmit.textContent = `Tetap nonaktifkan dan batalkan ${list.length} pengajuan`;
+        deactSubmit.classList.add('contrast');
+      } else {
+        UI.showError(err.message, 'deactivate-error');
+      }
+    } finally {
+      UI.busy(deactSubmit, false);
+    }
+  });
+
+  deactDialog.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) deactDialog.close();
   });
 
   // ---- Room blocks ----
@@ -218,10 +297,7 @@
     UI.busy(blockSubmit, true);
     try {
       const res = await Api.request(`/rooms/${blockRoom.id}/blocks`, { method: 'POST', body });
-      const parts = [];
-      if (res.cancelled) parts.push(`${res.cancelled} booking dibatalkan`);
-      if (res.rejected) parts.push(`${res.rejected} pengajuan ditolak`);
-      UI.toast(`Ruangan diblokir.${parts.length ? ` ${parts.join(', ')}; peminjam diberi tahu lewat email.` : ''}`);
+      UI.toast(`Ruangan diblokir.${releasedText(res)}`);
       blockForm.reason.value = '';
       resetConfirm();
       loadBlocks();
@@ -230,9 +306,7 @@
         // Step 1 of 2: show what would be cancelled and ask for confirmation.
         const list = err.data.affected;
         confirmIds = list.map((b) => b.id);
-        blockAffected.innerHTML = `<strong>${UI.esc(err.message)}:</strong><ul>${list
-          .map((b) => `<li>${UI.esc(b.activity)} · ${UI.esc(b.organization)}, ${UI.esc(UI.formatDateShort(b.date))} ${UI.esc(b.startTime)}–${UI.esc(b.endTime)} ${UI.statusBadge(b.status)}</li>`)
-          .join('')}</ul>Booking yang disetujui akan dibatalkan dan pengajuan yang menunggu akan ditolak.`;
+        blockAffected.innerHTML = affectedHtml(err.message, list, 'diblokir');
         blockAffected.hidden = false;
         blockSubmit.textContent = `Tetap blokir dan batalkan ${list.length} pengajuan`;
         blockSubmit.classList.add('contrast');

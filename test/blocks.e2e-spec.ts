@@ -58,7 +58,7 @@ describe('Room blocks (e2e)', () => {
         cancelled: 0,
         rejected: 0,
       });
-      expect(mailMock.sendBlocked).not.toHaveBeenCalled();
+      expect(mailMock.sendRoomUnavailable).not.toHaveBeenCalled();
     });
 
     it('seharian disimpan sebagai 07:00 sampai 21:00', async () => {
@@ -107,7 +107,8 @@ describe('Room blocks (e2e)', () => {
       const events = await prisma.bookingEvent.findMany({ orderBy: { type: 'asc' } });
       expect(events.map((e) => e.type).sort()).toEqual(['CANCELLED', 'REJECTED']);
       expect(events.every((e) => e.actorId === adminId && e.note === 'Ruangan diblokir: Renovasi')).toBe(true);
-      expect(mailMock.sendBlocked).toHaveBeenCalledTimes(2);
+      expect(mailMock.sendRoomUnavailable).toHaveBeenCalledTimes(2);
+      expect(mailMock.sendRoomUnavailable).toHaveBeenCalledWith(expect.anything(), 'BLOCKED');
     });
 
     it('expectedIds tidak cocok karena ada pengajuan baru: 409 dengan daftar terbaru', async () => {

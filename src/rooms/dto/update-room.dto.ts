@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
-import { toBoolean, toStringArray } from '../../common/transforms';
+import { IsArray, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import { toStringArray } from '../../common/transforms';
 
 export class UpdateRoomDto {
   @IsOptional()
@@ -25,9 +25,6 @@ export class UpdateRoomDto {
   @IsString({ each: true })
   facilities?: string[];
 
-  // false = nonaktifkan ruangan (tidak tampil di kalender dan tidak bisa dipesan)
-  @IsOptional()
-  @Transform(toBoolean)
-  @IsBoolean()
-  isActive?: boolean;
+  // isActive is not here on purpose: deactivating goes through POST /rooms/:id/deactivate,
+  // so it cannot skip the confirmation step.
 }

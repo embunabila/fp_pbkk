@@ -95,4 +95,21 @@
     <small class="muted">Menghapus blokir tidak mengembalikan booking yang sudah dibatalkan; peminjam perlu mengajukan ulang.</small>
   </article>
 </dialog>
+<dialog id="deactivate-dialog">
+  <article>
+    <header>
+      <button type="button" aria-label="Tutup" rel="prev" data-close></button>
+      <h3 id="deactivate-title">Nonaktifkan ruangan</h3>
+    </header>
+    <p>Ruangan nonaktif tidak tampil di kalender dan tidak bisa diajukan sampai diaktifkan lagi.</p>
+    <form id="deactivate-form">
+      <label>Alasan
+        <input type="text" name="reason" required maxlength="200" placeholder="Contoh: Renovasi total, dialihfungsikan">
+      </label>
+      <div id="deactivate-affected" class="notice" hidden></div>
+      <p class="form-error" id="deactivate-error" hidden></p>
+      <button type="submit" id="deactivate-submit">Nonaktifkan</button>
+    </form>
+  </article>
+</dialog>
 <%- include('../partials/foot', { script: 'admin-rooms' }) %>

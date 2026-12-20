@@ -1,17 +1,26 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { AuthUser } from '../auth/types';
+import { affectedConflict, confirmedSame, notifyReleased, releaseBookings } from '../bookings/release-bookings';
+import { ClockService } from '../common/clock.service';
+import { MailService } from '../mail/mail.service';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { nowJakarta, toDbDate } from '../common/time';
 import { matches, saveFile, uploadDir } from '../common/upload';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRoomDto } from './dto/create-room.dto';
+import { DeactivateRoomDto } from './dto/deactivate-room.dto';
 import { RoomQueryDto } from './dto/room-query.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
 
 @Injectable()
 export class RoomsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly clock: ClockService,
+  ) {}
 
   async findAll(q: RoomQueryDto) {
     const facilityIds = q.facility ? await this.roomIdsWithFacility(q.facility) : undefined;
@@ -59,6 +68,48 @@ export class RoomsService {
     // Remove the old photo only after the new one is saved.
     if (photoPath && room.photoPath) await this.removePhoto(room.photoPath);
     return updated;
+  }
+
+  // Two steps, like a room block: step 1 lists upcoming bookings (409), step 2 confirms them.
+  async deactivate(id: string, dto: DeactivateRoomDto, admin: AuthUser) {
+    const room = await this.findOne(id);
+    if (!room.isActive) throw new BadRequestException('Ruangan sudah nonaktif');
+
+    const now = this.clock.now();
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Same lock as approve(), so no booking can be approved while the room is being deactivated.
+      await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${id} FOR UPDATE`;
+
+      // Bookings that have not started yet. One that is already running is left alone.
+      const affected = await tx.booking.findMany({
+        where: {
+          roomId: id,
+          status: { in: ['PENDING', 'APPROVED'] },
+          OR: [
+            { date: { gt: toDbDate(now.date) } },
+            { date: toDbDate(now.date), startTime: { gt: now.time } },
+          ],
+        },
+        orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+      });
+
+      const ids = affected.map((b) => b.id);
+      if (affected.length > 0 && !confirmedSame(ids, dto.confirm, dto.expectedIds)) {
+        throw affectedConflict(`Ada ${affected.length} pengajuan mendatang di ruangan ini`, affected);
+      }
+
+      const updated = await tx.room.update({ where: { id }, data: { isActive: false } });
+      const released = await releaseBookings(tx, affected, `Ruangan dinonaktifkan: ${dto.reason}`, admin.id);
+      return { room: updated, ids, ...released };
+    });
+
+    await notifyReleased(this.prisma, this.mail, result.ids, 'DEACTIVATED');
+    return { room: result.room, cancelled: result.cancelled, rejected: result.rejected };
+  }
+
+  async activate(id: string) {
+    await this.findOne(id);
+    return this.prisma.room.update({ where: { id }, data: { isActive: true } });
   }
 
   async remove(id: string) {

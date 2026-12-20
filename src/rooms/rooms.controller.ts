@@ -1,16 +1,18 @@
 import {
-  Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query,
+  Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query,
   StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { createReadStream, promises as fs } from 'fs';
 import * as path from 'path';
-import { Roles } from '../auth/decorators';
+import { CurrentUser, Roles } from '../auth/decorators';
+import type { AuthUser } from '../auth/types';
 import { JwtAuthGuard, RolesGuard } from '../auth/guards';
 import { AvailabilityService } from '../availability/availability.service';
 import { imageUpload, uploadDir } from '../common/upload';
 import { AvailableRoomsQueryDto } from './dto/available-rooms-query.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
+import { DeactivateRoomDto } from './dto/deactivate-room.dto';
 import { RoomQueryDto } from './dto/room-query.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
 import { RoomsService } from './rooms.service';
@@ -57,6 +59,27 @@ export class RoomsController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     return this.rooms.update(id, dto, file);
+  }
+
+  // An action, not a new resource: 200 instead of 201.
+  @Post(':id/deactivate')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  deactivate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DeactivateRoomDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.rooms.deactivate(id, dto, admin);
+  }
+
+  @Post(':id/activate')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  activate(@Param('id', ParseUUIDPipe) id: string) {
+    return this.rooms.activate(id);
   }
 
   @Delete(':id')

@@ -16,6 +16,9 @@ const USER_TYPE_LABEL: Record<string, string> = {
   TENDIK: 'Tendik, NIP/NPP',
 };
 
+// Why a room stopped being available for a booking.
+export type UnavailableCause = 'BLOCKED' | 'DEACTIVATED';
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -79,13 +82,14 @@ export class MailService {
     );
   }
 
-  // A room block cancelled an approved booking or rejected a pending request.
-  async sendBlocked(b: BookingWithRelations) {
+  // A room block or deactivation cancelled an approved booking or rejected a pending request.
+  async sendRoomUnavailable(b: BookingWithRelations, cause: UnavailableCause) {
     const what = b.status === 'CANCELLED' ? 'Booking-mu <b>dibatalkan</b>' : 'Pengajuanmu <b>ditolak</b>';
+    const why = cause === 'BLOCKED' ? 'ruangan diblokir' : 'ruangan dinonaktifkan';
     await this.send(
       b.user.email,
       `[BookARoom] Ruangan tidak tersedia: ${b.activity}`,
-      `<p>${what} karena ruangan diblokir oleh admin.</p><p>${esc(b.cancelReason ?? b.rejectReason ?? '-')}</p>` +
+      `<p>${what} karena ${why} oleh admin.</p><p>${esc(b.cancelReason ?? b.rejectReason ?? '-')}</p>` +
         `<p>Silakan ajukan ulang di ruangan atau jam lain.</p>${this.detail(b)}`,
     );
   }

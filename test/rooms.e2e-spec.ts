@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { addDaysJakarta, toDbDate } from '../src/common/time';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { bigPng, cleanUploads, createTestApp, createUser, loginAs, pngBuffer, resetDb } from './utils';
+import { bigPng, cleanUploads, createTestApp, createUser, loginAs, mailMock, pngBuffer, resetDb } from './utils';
 
 describe('Rooms (e2e)', () => {
   let app: INestApplication;
@@ -24,6 +24,7 @@ describe('Rooms (e2e)', () => {
 
   beforeEach(async () => {
     await resetDb(prisma);
+    jest.clearAllMocks();
     await createUser(prisma, { email: 'admin@test.id', role: 'ADMIN' });
     userId = (await createUser(prisma, { email: 'budi@test.id' })).id;
     adminToken = (await loginAs(app, 'admin@test.id')).accessToken;
@@ -173,15 +174,24 @@ describe('Rooms (e2e)', () => {
   });
 
   describe('PATCH /rooms/:id', () => {
-    it('admin ubah kapasitas dan nonaktifkan: 200', async () => {
+    it('admin ubah kapasitas: 200', async () => {
       const room = await createRoom();
       const res = await request(app.getHttpServer())
         .patch(`/rooms/${room.id}`)
         .set('Authorization', `Bearer ${adminToken}`)
         .field('capacity', '60')
-        .field('isActive', 'false')
         .expect(200);
-      expect(res.body).toMatchObject({ capacity: 60, isActive: false });
+      expect(res.body).toMatchObject({ capacity: 60, isActive: true });
+    });
+
+    it('isActive tidak bisa diubah lewat PATCH (harus lewat konfirmasi): 400', async () => {
+      const room = await createRoom();
+      await request(app.getHttpServer())
+        .patch(`/rooms/${room.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('isActive', 'false')
+        .expect(400);
+      expect((await prisma.room.findUniqueOrThrow({ where: { id: room.id } })).isActive).toBe(true);
     });
 
     it('admin ganti foto: 200', async () => {
@@ -209,6 +219,122 @@ describe('Rooms (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ capacity: 60 })
         .expect(404);
+    });
+  });
+
+  describe('POST /rooms/:id/deactivate dan /activate', () => {
+    const deactivate = (id: string, body: Record<string, unknown>, token = adminToken) =>
+      request(app.getHttpServer())
+        .post(`/rooms/${id}/deactivate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+
+    const addBooking = (roomId: string, date: string, status: 'PENDING' | 'APPROVED' | 'CANCELLED') =>
+      prisma.booking.create({
+        data: {
+          userId, roomId, activity: 'Rapat', organization: 'HMTC', participants: 10,
+          date: toDbDate(date), startTime: '10:00', endTime: '12:00', letterPath: 'x.pdf', status,
+        },
+      });
+
+    const reason = { reason: 'Dipakai gudang sementara' };
+
+    it('tanpa pengajuan mendatang: 200, langsung nonaktif tanpa email', async () => {
+      const room = await createRoom();
+      await addBooking(room.id, addDaysJakarta(-2), 'APPROVED'); // past, not affected
+
+      const res = await deactivate(room.id, reason).expect(200);
+
+      expect(res.body).toMatchObject({ room: { isActive: false }, cancelled: 0, rejected: 0 });
+      expect(mailMock.sendRoomUnavailable).not.toHaveBeenCalled();
+    });
+
+    it('ada pengajuan mendatang tanpa confirm: 409 + affected, tidak ada yang berubah', async () => {
+      const room = await createRoom();
+      const approved = await addBooking(room.id, addDaysJakarta(1), 'APPROVED');
+      const pending = await addBooking(room.id, addDaysJakarta(2), 'PENDING');
+      await addBooking(room.id, addDaysJakarta(3), 'CANCELLED'); // already cancelled, not affected
+      await addBooking(room.id, addDaysJakarta(-1), 'PENDING'); // past, not affected
+
+      const res = await deactivate(room.id, reason).expect(409);
+
+      expect(res.body.affected.map((b: { id: string }) => b.id)).toEqual([approved.id, pending.id]);
+      expect((await prisma.room.findUniqueOrThrow({ where: { id: room.id } })).isActive).toBe(true);
+      expect(await prisma.booking.count({ where: { status: 'APPROVED' } })).toBe(1);
+      expect(await prisma.bookingEvent.count()).toBe(0);
+    });
+
+    it('confirm dengan expectedIds yang cocok: 200, booking dilepas, riwayat ditulis, email terkirim', async () => {
+      const room = await createRoom();
+      const approved = await addBooking(room.id, addDaysJakarta(1), 'APPROVED');
+      const pending = await addBooking(room.id, addDaysJakarta(2), 'PENDING');
+      const first = await deactivate(room.id, reason).expect(409);
+      const expectedIds = first.body.affected.map((b: { id: string }) => b.id);
+
+      const res = await deactivate(room.id, { ...reason, confirm: true, expectedIds }).expect(200);
+
+      const note = 'Ruangan dinonaktifkan: Dipakai gudang sementara';
+      expect(res.body).toMatchObject({ room: { isActive: false }, cancelled: 1, rejected: 1 });
+      expect(await prisma.booking.findUniqueOrThrow({ where: { id: approved.id } }))
+        .toMatchObject({ status: 'CANCELLED', cancelReason: note });
+      expect(await prisma.booking.findUniqueOrThrow({ where: { id: pending.id } }))
+        .toMatchObject({ status: 'REJECTED', rejectReason: note });
+      const events = await prisma.bookingEvent.findMany();
+      expect(events.map((e) => e.type).sort()).toEqual(['CANCELLED', 'REJECTED']);
+      expect(events.every((e) => e.note === note)).toBe(true);
+      expect(mailMock.sendRoomUnavailable).toHaveBeenCalledTimes(2);
+      expect(mailMock.sendRoomUnavailable).toHaveBeenCalledWith(expect.anything(), 'DEACTIVATED');
+    });
+
+    it('expectedIds tidak cocok karena ada pengajuan baru: 409, ruangan tetap aktif', async () => {
+      const room = await createRoom();
+      await addBooking(room.id, addDaysJakarta(1), 'APPROVED');
+      const first = await deactivate(room.id, reason).expect(409);
+      const oldIds = first.body.affected.map((b: { id: string }) => b.id);
+      await addBooking(room.id, addDaysJakarta(2), 'PENDING'); // arrives between the two steps
+
+      const res = await deactivate(room.id, { ...reason, confirm: true, expectedIds: oldIds }).expect(409);
+
+      expect(res.body.affected).toHaveLength(2);
+      expect((await prisma.room.findUniqueOrThrow({ where: { id: room.id } })).isActive).toBe(true);
+    });
+
+    it.each([
+      ['tanpa alasan', {}],
+      ['alasan berisi spasi saja', { reason: '   ' }],
+      ['confirm tanpa expectedIds', { ...reason, confirm: true }],
+    ])('%s: 400', async (_label, body) => {
+      const room = await createRoom();
+      await deactivate(room.id, body).expect(400);
+    });
+
+    it('ruangan yang sudah nonaktif: 400', async () => {
+      const room = await createRoom({ isActive: false });
+      await deactivate(room.id, reason).expect(400);
+    });
+
+    it('peminjam: 403, tanpa token: 401, ruangan tidak ada: 404', async () => {
+      const room = await createRoom();
+      await deactivate(room.id, reason, userToken).expect(403);
+      await request(app.getHttpServer()).post(`/rooms/${room.id}/deactivate`).send(reason).expect(401);
+      await deactivate('00000000-0000-4000-8000-000000000000', reason).expect(404);
+    });
+
+    it('aktifkan lagi: 200', async () => {
+      const room = await createRoom({ isActive: false });
+      const res = await request(app.getHttpServer())
+        .post(`/rooms/${room.id}/activate`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(res.body.isActive).toBe(true);
+    });
+
+    it('aktifkan: peminjam 403', async () => {
+      const room = await createRoom({ isActive: false });
+      await request(app.getHttpServer())
+        .post(`/rooms/${room.id}/activate`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(403);
     });
   });
 
