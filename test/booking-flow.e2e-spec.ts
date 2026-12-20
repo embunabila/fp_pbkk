@@ -259,7 +259,7 @@ describe('Booking approval, cancel, admin (e2e)', () => {
 
       await request(server)
         .post('/auth/register')
-        .send({ name: 'Rina', email: 'rina@test.id', password: 'rahasia123', organization: 'HMTC' })
+        .send({ name: 'Rina', email: 'rina@test.id', password: 'rahasia123', userType: 'MAHASISWA', idNumber: '5025221999' })
         .expect(201);
       const login = await request(server)
         .post('/auth/login')

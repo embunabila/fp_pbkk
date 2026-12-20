@@ -23,12 +23,12 @@ describe('Input normalization (e2e)', () => {
   });
 
   describe('email is case-insensitive', () => {
-    const body = { name: 'Budi', password: 'rahasia123', organization: 'HMTC' };
+    const body = { name: 'Budi', password: 'rahasia123', userType: 'MAHASISWA' };
 
     it('register with capitals is stored in lower case', async () => {
       const res = await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ ...body, email: '  Budi@Test.ID ' })
+        .send({ ...body, email: '  Budi@Test.ID ', idNumber: '5025221001' })
         .expect(201);
       expect(res.body.email).toBe('budi@test.id');
     });
@@ -36,11 +36,11 @@ describe('Input normalization (e2e)', () => {
     it('same email with different case: 409', async () => {
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ ...body, email: 'budi@test.id' })
+        .send({ ...body, email: 'budi@test.id', idNumber: '5025221001' })
         .expect(201);
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ ...body, email: 'BUDI@test.id' })
+        .send({ ...body, email: 'BUDI@test.id', idNumber: '5025221002' })
         .expect(409);
     });
 
@@ -52,10 +52,14 @@ describe('Input normalization (e2e)', () => {
         .expect(200);
     });
 
-    it('name or organization of only spaces: 400', async () => {
+    it('name or ID number of only spaces: 400', async () => {
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ ...body, email: 'siti@test.id', organization: '   ' })
+        .send({ ...body, email: 'siti@test.id', idNumber: '5025221003', name: '   ' })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ ...body, email: 'siti@test.id', idNumber: '   ' })
         .expect(400);
     });
   });

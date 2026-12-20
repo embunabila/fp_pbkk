@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { Role } from '@prisma/client';
+import type { Role, UserType } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { promises as fs } from 'fs';
 import request from 'supertest';
@@ -49,15 +49,19 @@ export async function cleanUploads() {
   if (dir) await fs.rm(dir, { recursive: true, force: true });
 }
 
+// Unique 10-digit NRP for each user created in a test run.
+let nrpCounter = 5025000000;
+
 export async function createUser(
   prisma: PrismaService,
-  opts: { email: string; password?: string; role?: Role; name?: string },
+  opts: { email: string; password?: string; role?: Role; name?: string; userType?: UserType; idNumber?: string },
 ) {
   return prisma.user.create({
     data: {
       name: opts.name ?? 'User Tes',
       email: opts.email,
-      organization: 'HMTC',
+      userType: opts.userType ?? 'MAHASISWA',
+      idNumber: opts.idNumber ?? String(++nrpCounter),
       role: opts.role ?? 'PEMINJAM',
       // Low cost keeps tests fast; the app itself uses 10.
       passwordHash: await bcrypt.hash(opts.password ?? 'rahasia123', 4),

@@ -27,3 +27,7 @@ export function hasStarted(date: string, startTime: string) {
 // Konversi 'yyyy-MM-dd' <-> kolom DATE Prisma tanpa bergeser satu hari.
 export const toDbDate = (date: string) => new Date(`${date}T00:00:00.000Z`);
 export const fromDbDate = (date: Date) => date.toISOString().slice(0, 10);
+// "HH:mm" <-> minutes since midnight, for slot arithmetic.
+export const toMin = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const fromMin = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

@@ -8,9 +8,19 @@
     <label>Email
       <input type="email" name="email" required autocomplete="email">
     </label>
-    <label>Organisasi
-      <input type="text" name="organization" required placeholder="Contoh: HMTC">
+
+    <fieldset>
+      <legend>Kategori</legend>
+      <label><input type="radio" name="userType" value="MAHASISWA" checked> Mahasiswa</label>
+      <label><input type="radio" name="userType" value="DOSEN"> Dosen</label>
+      <label><input type="radio" name="userType" value="TENDIK"> Tendik</label>
+    </fieldset>
+
+    <label><span id="id-label">NRP</span>
+      <input type="text" name="idNumber" required inputmode="numeric" autocomplete="off">
+      <small id="id-hint"></small>
     </label>
+
     <label>Nomor HP <small>(opsional)</small>
       <input type="tel" name="phone" autocomplete="tel">
     </label>

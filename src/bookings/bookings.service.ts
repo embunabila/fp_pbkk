@@ -6,6 +6,7 @@ import type { BookingStatus } from '@prisma/client';
 import { createReadStream, promises as fs } from 'fs';
 import * as path from 'path';
 import type { AuthUser } from '../auth/types';
+import { AvailabilityService, type Availability } from '../availability/availability.service';
 import { fromDbDate, hasStarted, toDbDate } from '../common/time';
 import { matches, saveFile, uploadDir } from '../common/upload';
 import { MailService } from '../mail/mail.service';
@@ -24,11 +25,13 @@ export class BookingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly availability: AvailabilityService,
   ) {}
 
   // Overlap rule: new.start < old.end AND new.end > old.start.
   // Strict < so 10:00-12:00 and 12:00-14:00 do not clash.
   // HH:mm strings compare correctly as plain strings.
+  // Used for PENDING warnings; APPROVED bookings and blocks go through AvailabilityService.
   async hasConflict(
     db: Prisma.TransactionClient | PrismaService,
     roomId: string,
@@ -60,9 +63,8 @@ export class BookingsService {
 
     this.validateSchedule(dto, room.capacity);
 
-    if (await this.hasConflict(this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime)) {
-      throw new ConflictException('Jadwal bentrok dengan booking yang sudah disetujui');
-    }
+    const slot = await this.availability.isFree(this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime);
+    if (!slot.free) throw this.unavailable(slot, 'Jadwal bentrok dengan booking yang sudah disetujui');
     // Overlapping PENDING requests only produce a warning.
     const pendingClash = await this.hasConflict(
       this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime, ['PENDING'],
@@ -126,10 +128,10 @@ export class BookingsService {
 
   async findOne(id: string, user: AuthUser) {
     const b = await this.getAccessible(id, user);
-    // Lets the admin see that a PENDING request now clashes with an approved one.
+    // Lets the admin see that a PENDING request now clashes with an approved booking or a block.
     const nowConflicting =
       b.status === 'PENDING' &&
-      (await this.hasConflict(this.prisma, b.roomId, fromDbDate(b.date), b.startTime, b.endTime, ['APPROVED'], b.id));
+      !(await this.availability.isFree(this.prisma, b.roomId, fromDbDate(b.date), b.startTime, b.endTime, b.id)).free;
     return { ...this.toView(b), nowConflicting };
   }
 
@@ -165,9 +167,8 @@ export class BookingsService {
       if (hasStarted(date, b.startTime)) {
         throw new BadRequestException('Waktu mulai sudah lewat');
       }
-      if (await this.hasConflict(tx, b.roomId, date, b.startTime, b.endTime, ['APPROVED'], b.id)) {
-        throw new ConflictException('Jadwal sudah terisi booking lain yang disetujui');
-      }
+      const slot = await this.availability.isFree(tx, b.roomId, date, b.startTime, b.endTime, b.id);
+      if (!slot.free) throw this.unavailable(slot, 'Jadwal sudah terisi booking lain yang disetujui');
 
       return tx.booking.update({
         where: { id },
@@ -277,6 +278,13 @@ export class BookingsService {
       throw new ForbiddenException('Ini bukan pengajuanmu');
     }
     return b;
+  }
+
+  // 409 for a taken slot; a block shows its reason so the user knows why.
+  private unavailable(slot: Exclude<Availability, { free: true }>, bookedMessage: string) {
+    return new ConflictException(
+      slot.reason === 'BLOCKED' ? `Ruangan tidak tersedia: ${slot.blockReason}` : bookedMessage,
+    );
   }
 
   private validateSchedule(dto: CreateBookingDto, capacity: number) {

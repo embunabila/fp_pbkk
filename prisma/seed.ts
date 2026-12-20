@@ -31,7 +31,8 @@ async function main() {
       name: 'Admin BookARoom',
       email: adminEmail,
       passwordHash: await bcrypt.hash(adminPassword, 10),
-      organization: 'Fakultas',
+      userType: 'TENDIK',
+      idNumber: '198001012010011001',
       role: 'ADMIN',
     },
   });
@@ -44,7 +45,8 @@ async function main() {
       name: 'Peminjam Contoh',
       email: 'peminjam@bookaroom.test',
       passwordHash: await bcrypt.hash('peminjam123', 10),
-      organization: 'HMTC',
+      userType: 'MAHASISWA',
+      idNumber: '5025221001',
       role: 'PEMINJAM',
     },
   });

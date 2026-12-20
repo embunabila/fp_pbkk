@@ -21,7 +21,6 @@
   form.roomId.value = params.get('roomId') || '';
   form.startTime.value = params.get('startTime') || '';
   form.endTime.value = params.get('endTime') || '';
-  form.organization.value = user.organization;
 
   function showRoomInfo() {
     const room = rooms.find((r) => r.id === form.roomId.value);

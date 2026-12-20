@@ -102,7 +102,7 @@
         ${row('Ruangan', `${UI.esc(b.room.name)} <small class="muted">${UI.esc(b.room.building)} · kapasitas ${b.room.capacity}</small>`)}
         ${row('Waktu', `${UI.esc(UI.formatDate(b.date))}, ${UI.esc(b.startTime)}–${UI.esc(b.endTime)}`)}
         ${row('Peserta', `${b.participants} orang`)}
-        ${row('Peminjam', `${UI.esc(b.user.name)} <small class="muted">${UI.esc(b.user.email)}${b.user.phone ? ` · ${UI.esc(b.user.phone)}` : ''}</small>`)}
+        ${row('Peminjam', `${UI.esc(b.user.name)} <small class="muted">${UI.esc(UI.userTypeLabel(b.user.userType))} · ${UI.esc(b.user.idNumber)}</small><small class="muted">${UI.esc(b.user.email)}${b.user.phone ? ` · ${UI.esc(b.user.phone)}` : ''}</small>`)}
         ${row('Status', `${UI.statusBadge(b.status)}${b.rejectReason ? `<small class="muted">Alasan: ${UI.esc(b.rejectReason)}</small>` : ''}`)}
         ${row('Diajukan', UI.esc(submitted))}
       </table>`;

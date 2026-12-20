@@ -11,7 +11,8 @@ describe('Auth (e2e)', () => {
     name: 'Budi',
     email: 'budi@test.id',
     password: 'rahasia123',
-    organization: 'HMTC',
+    userType: 'MAHASISWA',
+    idNumber: '5025221001',
   };
 
   beforeAll(async () => {
@@ -31,7 +32,12 @@ describe('Auth (e2e)', () => {
     it('sukses: 201, role PEMINJAM, tanpa hash di response', async () => {
       const res = await request(app.getHttpServer()).post('/auth/register').send(valid).expect(201);
 
-      expect(res.body).toMatchObject({ email: valid.email, role: 'PEMINJAM' });
+      expect(res.body).toMatchObject({
+        email: valid.email,
+        role: 'PEMINJAM',
+        userType: 'MAHASISWA',
+        idNumber: '5025221001',
+      });
       expect(res.body).not.toHaveProperty('passwordHash');
       expect(res.body).not.toHaveProperty('refreshTokenHash');
     });
@@ -48,9 +54,55 @@ describe('Auth (e2e)', () => {
         .expect(400);
     });
 
-    it('tanpa organisasi: 400', async () => {
-      const { organization: _o, ...noOrg } = valid;
-      await request(app.getHttpServer()).post('/auth/register').send(noOrg).expect(400);
+    it('tanpa kategori atau nomor identitas: 400', async () => {
+      const { userType: _t, ...noType } = valid;
+      const { idNumber: _n, ...noId } = valid;
+      await request(app.getHttpServer()).post('/auth/register').send(noType).expect(400);
+      await request(app.getHttpServer()).post('/auth/register').send(noId).expect(400);
+    });
+
+    it('dosen dengan NIP 18 digit dan tendik dengan NPP 9 digit: 201', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ ...valid, email: 'dosen@test.id', userType: 'DOSEN', idNumber: '198001012010011001' })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ ...valid, email: 'tendik@test.id', userType: 'TENDIK', idNumber: '123456789' })
+        .expect(201);
+    });
+
+    it('NRP bukan 10 digit, nomor berisi huruf, kategori tidak dikenal: 400', async () => {
+      const cases = [
+        { userType: 'MAHASISWA', idNumber: '502522100' },
+        { userType: 'MAHASISWA', idNumber: '50252210012' },
+        { userType: 'DOSEN', idNumber: '1980ABC1' },
+        { userType: 'DOSEN', idNumber: '1234567' },
+        { userType: 'ALUMNI', idNumber: '5025221001' },
+      ];
+      for (const c of cases) {
+        await request(app.getHttpServer())
+          .post('/auth/register')
+          .send({ ...valid, ...c })
+          .expect(400);
+      }
+      expect(await prisma.user.count()).toBe(0);
+    });
+
+    it('nomor identitas sudah dipakai: 409', async () => {
+      await request(app.getHttpServer()).post('/auth/register').send(valid).expect(201);
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ ...valid, email: 'lain@test.id' })
+        .expect(409);
+      expect(res.body.message).toBe('Nomor identitas sudah terdaftar');
+    });
+
+    it('field organization tidak lagi diterima saat register: 400', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ ...valid, organization: 'HMTC' })
+        .expect(400);
     });
 
     it('email tidak valid: 400', async () => {
@@ -161,7 +213,7 @@ describe('Auth (e2e)', () => {
         .get('/auth/me')
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(200);
-      expect(res.body.email).toBe(valid.email);
+      expect(res.body).toMatchObject({ email: valid.email, userType: 'MAHASISWA' });
       expect(res.body).not.toHaveProperty('passwordHash');
     });
 

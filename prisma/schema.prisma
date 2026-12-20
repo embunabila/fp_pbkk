@@ -12,8 +12,21 @@ enum Role {
   ADMIN
 }
 
+enum UserType {
+  MAHASISWA
+  DOSEN
+  TENDIK
+}
+
 enum BookingStatus {
   PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum BookingEventType {
+  SUBMITTED
   APPROVED
   REJECTED
   CANCELLED
@@ -24,13 +37,16 @@ model User {
   name             String
   email            String    @unique
   passwordHash     String    @map("password_hash")
-  organization     String
+  userType         UserType  @map("user_type")
+  idNumber         String    @unique @map("id_number")
   phone            String?
   role             Role      @default(PEMINJAM)
   refreshTokenHash String?   @map("refresh_token_hash")
   createdAt        DateTime  @default(now()) @map("created_at")
   bookings         Booking[] @relation("BookingOwner")
   reviewed         Booking[] @relation("BookingReviewer")
+  bookingEvents    BookingEvent[]
+  roomBlocks       RoomBlock[]
 
   @@map("users")
 }
@@ -45,6 +61,7 @@ model Room {
   isActive   Boolean   @default(true) @map("is_active")
   createdAt  DateTime  @default(now()) @map("created_at")
   bookings   Booking[]
+  blocks     RoomBlock[]
 
   @@map("rooms")
 }
@@ -62,6 +79,7 @@ model Booking {
   letterPath   String        @map("letter_path")
   status       BookingStatus @default(PENDING)
   rejectReason String?       @map("reject_reason")
+  cancelReason String?       @map("cancel_reason")
   reviewedById String?       @map("reviewed_by")
   reviewedAt   DateTime?     @map("reviewed_at")
   createdAt    DateTime      @default(now()) @map("created_at")
@@ -69,7 +87,43 @@ model Booking {
   user       User  @relation("BookingOwner", fields: [userId], references: [id])
   room       Room  @relation(fields: [roomId], references: [id])
   reviewedBy User? @relation("BookingReviewer", fields: [reviewedById], references: [id])
+  events     BookingEvent[]
 
   @@index([roomId, date, status])
   @@map("bookings")
+}
+
+// Status history of a booking, written in the same transaction as the status change.
+model BookingEvent {
+  id        String           @id @default(uuid())
+  bookingId String           @map("booking_id")
+  type      BookingEventType
+  actorId   String?          @map("actor_id")
+  note      String?
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorId], references: [id])
+
+  @@index([bookingId, createdAt])
+  @@map("booking_events")
+}
+
+// A room is unavailable from dateFrom to dateTo, between startTime and endTime on each day.
+model RoomBlock {
+  id          String   @id @default(uuid())
+  roomId      String   @map("room_id")
+  dateFrom    DateTime @map("date_from") @db.Date
+  dateTo      DateTime @map("date_to") @db.Date
+  startTime   String   @map("start_time") @db.VarChar(5)
+  endTime     String   @map("end_time") @db.VarChar(5)
+  reason      String
+  createdById String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  room      Room @relation(fields: [roomId], references: [id])
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([roomId, dateFrom, dateTo])
+  @@map("room_blocks")
 }

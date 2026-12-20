@@ -9,6 +9,13 @@ import { fromDbDate } from '../common/time';
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+// ID number label per user type, shown to the admin.
+const USER_TYPE_LABEL: Record<string, string> = {
+  MAHASISWA: 'Mahasiswa, NRP',
+  DOSEN: 'Dosen, NIP/NPP',
+  TENDIK: 'Tendik, NIP/NPP',
+};
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -41,7 +48,7 @@ export class MailService {
     await this.send(
       this.adminEmail,
       `[BookARoom] Pengajuan baru: ${b.activity}`,
-      `<p>Ada pengajuan baru dari <b>${esc(b.user.name)}</b> (${esc(b.organization)}).</p>${this.detail(b)}`,
+      `<p>Ada pengajuan baru dari <b>${esc(b.user.name)}</b> (${USER_TYPE_LABEL[b.user.userType]}, ${esc(b.user.idNumber)}) atas nama ${esc(b.organization)}.</p>${this.detail(b)}`,
     );
   }
 

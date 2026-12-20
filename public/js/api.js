@@ -172,6 +172,14 @@ const UI = (() => {
     REJECTED: 'Ditolak',
     CANCELLED: 'Dibatalkan',
   };
+  // "Mahasiswa · NRP" / "Dosen · NIP/NPP" / "Tendik · NIP/NPP"
+  const USER_TYPE_LABEL = {
+    MAHASISWA: 'Mahasiswa · NRP',
+    DOSEN: 'Dosen · NIP/NPP',
+    TENDIK: 'Tendik · NIP/NPP',
+  };
+  const userTypeLabel = (type) => USER_TYPE_LABEL[type] ?? type;
+
   const statusBadge = (status) =>
     `<span class="badge badge-${esc(status.toLowerCase())}">${esc(STATUS_LABEL[status] ?? status)}</span>`;
 
@@ -202,6 +210,6 @@ const UI = (() => {
 
   return {
     esc, todayJakarta, hasStarted, shiftDate, formatDate, formatDateShort,
-    statusBadge, toast, showError, hideError, busy,
+    statusBadge, userTypeLabel, toast, showError, hideError, busy,
   };
 })();

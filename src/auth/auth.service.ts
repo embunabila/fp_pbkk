@@ -22,14 +22,22 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    const exists = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    if (exists) throw new ConflictException('Email sudah terdaftar');
+    // Email and ID number (NRP/NIP) must both be unique.
+    const taken = await this.prisma.user.findFirst({
+      where: { OR: [{ email: dto.email }, { idNumber: dto.idNumber }] },
+    });
+    if (taken) {
+      throw new ConflictException(
+        taken.email === dto.email ? 'Email sudah terdaftar' : 'Nomor identitas sudah terdaftar',
+      );
+    }
 
     const user = await this.prisma.user.create({
       data: {
         name: dto.name,
         email: dto.email,
-        organization: dto.organization,
+        userType: dto.userType,
+        idNumber: dto.idNumber,
         phone: dto.phone,
         passwordHash: await bcrypt.hash(dto.password, 10),
         // role tidak diisi: selalu default PEMINJAM
