@@ -146,39 +146,74 @@ describe('Booking approval, cancel, admin (e2e)', () => {
   });
 
   describe('PATCH /bookings/:id/cancel', () => {
-    it('pemilik membatalkan: 200, admin dikirimi email', async () => {
+    const reason = { reason: 'Acara diundur ke minggu depan' };
+
+    it('pemilik membatalkan dengan alasan: 200, alasan tersimpan, admin dikirimi email', async () => {
       const b = await addBooking('PENDING');
-      const res = await patch(`/bookings/${b.id}/cancel`, budiToken).expect(200);
-      expect(res.body.status).toBe('CANCELLED');
-      expect(mailMock.sendCancelled).toHaveBeenCalledWith(expect.anything(), false);
+      const res = await patch(`/bookings/${b.id}/cancel`, budiToken).send(reason).expect(200);
+      expect(res.body).toMatchObject({ status: 'CANCELLED', cancelReason: reason.reason });
+      expect(mailMock.sendCancelled).toHaveBeenCalledWith(
+        expect.objectContaining({ cancelReason: reason.reason }),
+        false,
+      );
+    });
+
+    it('tanpa alasan atau alasan hanya spasi: 400, status tidak berubah', async () => {
+      const b = await addBooking('PENDING');
+      await patch(`/bookings/${b.id}/cancel`, budiToken).send({}).expect(400);
+      await patch(`/bookings/${b.id}/cancel`, budiToken).send({ reason: '   ' }).expect(400);
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).status).toBe('PENDING');
     });
 
     it('booking APPROVED juga bisa dibatalkan', async () => {
       const b = await addBooking('APPROVED');
-      await patch(`/bookings/${b.id}/cancel`, budiToken).expect(200);
+      await patch(`/bookings/${b.id}/cancel`, budiToken).send(reason).expect(200);
     });
 
     it('admin membatalkan: 200, peminjam dikirimi email', async () => {
       const b = await addBooking('APPROVED');
-      await patch(`/bookings/${b.id}/cancel`, adminToken).expect(200);
+      await patch(`/bookings/${b.id}/cancel`, adminToken).send(reason).expect(200);
       expect(mailMock.sendCancelled).toHaveBeenCalledWith(expect.anything(), true);
     });
 
     it('milik orang lain: 403', async () => {
       const b = await addBooking('PENDING');
-      await patch(`/bookings/${b.id}/cancel`, sitiToken).expect(403);
+      await patch(`/bookings/${b.id}/cancel`, sitiToken).send(reason).expect(403);
     });
 
     it('sudah dibatalkan atau ditolak: 400', async () => {
       const cancelled = await addBooking('CANCELLED');
       const rejected = await addBooking('REJECTED', '13:00', '14:00');
-      await patch(`/bookings/${cancelled.id}/cancel`, budiToken).expect(400);
-      await patch(`/bookings/${rejected.id}/cancel`, budiToken).expect(400);
+      await patch(`/bookings/${cancelled.id}/cancel`, budiToken).send(reason).expect(400);
+      await patch(`/bookings/${rejected.id}/cancel`, budiToken).send(reason).expect(400);
     });
 
     it('waktu mulai sudah lewat: 400', async () => {
       const b = await addBooking('APPROVED', '10:00', '12:00', { date: addDaysJakarta(-1) });
-      await patch(`/bookings/${b.id}/cancel`, budiToken).expect(400);
+      await patch(`/bookings/${b.id}/cancel`, budiToken).send(reason).expect(400);
+    });
+  });
+
+  describe('riwayat status (events)', () => {
+    const getDetail = async (id: string) =>
+      (await request(app.getHttpServer()).get(`/bookings/${id}`).set('Authorization', `Bearer ${adminToken}`).expect(200))
+        .body as { events: { type: string; note: string | null; actor: { name: string } | null }[] };
+
+    it('reject menulis event REJECTED dengan alasan', async () => {
+      const b = await addBooking('PENDING');
+      await patch(`/bookings/${b.id}/reject`, adminToken).send({ reason: 'Ruangan dipakai UAS' }).expect(200);
+
+      const { events } = await getDetail(b.id);
+      expect(events.map((e) => e.type)).toEqual(['REJECTED']);
+      expect(events[0]).toMatchObject({ note: 'Ruangan dipakai UAS', actor: { name: 'User Tes' } });
+    });
+
+    it('cancel menulis event CANCELLED dengan alasan dan pelakunya', async () => {
+      const b = await addBooking('APPROVED');
+      await patch(`/bookings/${b.id}/cancel`, budiToken).send({ reason: 'Acara batal' }).expect(200);
+
+      const { events } = await getDetail(b.id);
+      expect(events.at(-1)).toMatchObject({ type: 'CANCELLED', note: 'Acara batal', actor: { name: 'Budi' } });
     });
   });
 
@@ -286,6 +321,14 @@ describe('Booking approval, cancel, admin (e2e)', () => {
 
       await patch(`/bookings/${booking.body.id}/approve`, adminToken).expect(200);
       expect(mailMock.sendApproved).toHaveBeenCalledTimes(1);
+
+      // History: submitted by the borrower, then approved by the admin, in order.
+      const detail = await request(server)
+        .get(`/bookings/${booking.body.id}`)
+        .set('Authorization', `Bearer ${login.body.accessToken}`)
+        .expect(200);
+      expect(detail.body.events.map((e: { type: string }) => e.type)).toEqual(['SUBMITTED', 'APPROVED']);
+      expect(detail.body.events[0].actor.name).toBe('Rina');
 
       const after = await request(server).get(`/calendar?date=${tomorrow}`).expect(200);
       const slot = after.body.find((r: { id: string }) => r.id === roomId).bookings[0];

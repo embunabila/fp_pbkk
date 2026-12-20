@@ -8,6 +8,7 @@ import type { AuthUser } from '../auth/types';
 import { pdfUpload } from '../common/upload';
 import { BookingsService } from './bookings.service';
 import { AdminBookingsQueryDto, CalendarQueryDto, MyBookingsQueryDto } from './dto/booking-query.dto';
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { RejectBookingDto } from './dto/reject-booking.dto';
 
@@ -69,8 +70,12 @@ export class BookingsController {
 
   // Owner or admin; ownership is checked in the service.
   @Patch(':id/cancel')
-  cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
-    return this.bookings.cancel(id, user);
+  cancel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelBookingDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bookings.cancel(id, dto, user);
   }
 }
 

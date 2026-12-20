@@ -36,4 +36,21 @@
   <span id="page-info"></span>
   <button type="button" class="secondary outline" id="next">Berikutnya ›</button>
 </div>
+<dialog id="detail">
+  <article>
+    <header>
+      <button type="button" aria-label="Tutup" rel="prev" data-close></button>
+      <h3>Detail pengajuan</h3>
+    </header>
+    <div id="detail-body"></div>
+    <form id="cancel-form" hidden>
+      <label>Alasan pembatalan
+        <textarea name="reason" required maxlength="500" rows="3"></textarea>
+      </label>
+      <p class="form-error" id="form-error" hidden></p>
+      <button type="submit" class="contrast">Batalkan pengajuan</button>
+    </form>
+    <footer id="detail-actions"></footer>
+  </article>
+</dialog>
 <%- include('../partials/foot', { script: 'my-bookings' }) %>

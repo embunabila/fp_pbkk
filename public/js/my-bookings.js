@@ -8,7 +8,14 @@
   const prev = document.getElementById('prev');
   const next = document.getElementById('next');
   const pageInfo = document.getElementById('page-info');
+  const dialog = document.getElementById('detail');
+  const detailBody = document.getElementById('detail-body');
+  const detailActions = document.getElementById('detail-actions');
+  const cancelForm = document.getElementById('cancel-form');
   let page = 1;
+  let current = null; // booking shown in the dialog
+
+  const isCancellable = (b) => ['PENDING', 'APPROVED'].includes(b.status) && !UI.hasStarted(b.date, b.startTime);
 
   async function load() {
     const q = new URLSearchParams({ page, limit: LIMIT });
@@ -36,41 +43,88 @@
 
     rows.innerHTML = data
       .map((b) => {
-        const cancellable = ['PENDING', 'APPROVED'].includes(b.status) && !UI.hasStarted(b.date, b.startTime);
+        const reason = b.rejectReason ?? b.cancelReason;
         return `
           <tr>
             <td>${UI.esc(UI.formatDateShort(b.date))}</td>
             <td>${UI.esc(b.startTime)}–${UI.esc(b.endTime)}</td>
             <td>${UI.esc(b.room.name)}</td>
             <td>${UI.esc(b.activity)}<small class="muted">${UI.esc(b.organization)} · ${b.participants} orang</small></td>
-            <td>${UI.statusBadge(b.status)}${b.rejectReason ? `<small class="muted">Alasan: ${UI.esc(b.rejectReason)}</small>` : ''}</td>
+            <td>${UI.statusBadge(b.status)}${reason ? `<small class="muted">Alasan: ${UI.esc(reason)}</small>` : ''}</td>
             <td class="actions">
+              <button type="button" class="secondary outline small" data-detail="${UI.esc(b.id)}">Detail</button>
               <button type="button" class="secondary outline small" data-letter="${UI.esc(b.id)}">Surat</button>
-              ${cancellable ? `<button type="button" class="contrast outline small" data-cancel="${UI.esc(b.id)}">Batalkan</button>` : ''}
+              ${isCancellable(b) ? `<button type="button" class="contrast outline small" data-cancel="${UI.esc(b.id)}">Batalkan</button>` : ''}
             </td>
           </tr>`;
       })
       .join('');
   }
 
-  rows.addEventListener('click', async (e) => {
+  // Detail dialog with the status history; withCancel opens the reason form right away.
+  async function openDetail(id, withCancel = false) {
+    try {
+      current = await Api.request(`/bookings/${id}`);
+    } catch (err) {
+      UI.toast(err.message, 'error');
+      return;
+    }
+    const b = current;
+    detailBody.innerHTML = `
+      <p><strong>${UI.esc(b.activity)}</strong> · ${UI.esc(b.organization)}<br>
+        ${UI.esc(b.room.name)}, ${UI.esc(UI.formatDate(b.date))} pukul ${UI.esc(b.startTime)}–${UI.esc(b.endTime)}</p>
+      ${UI.stepper(b)}`;
+    detailActions.innerHTML = isCancellable(b)
+      ? '<button type="button" class="contrast outline" data-action="cancel">Batalkan pengajuan</button>'
+      : '';
+
+    cancelForm.reset();
+    cancelForm.hidden = !withCancel;
+    UI.hideError();
+    dialog.showModal();
+    if (withCancel) cancelForm.reason.focus();
+  }
+
+  rows.addEventListener('click', (e) => {
     const letterBtn = e.target.closest('[data-letter]');
     if (letterBtn) {
       Api.openFile(`/bookings/${letterBtn.dataset.letter}/letter`).catch((err) => UI.toast(err.message, 'error'));
       return;
     }
-
+    const detailBtn = e.target.closest('[data-detail]');
+    if (detailBtn) openDetail(detailBtn.dataset.detail);
     const cancelBtn = e.target.closest('[data-cancel]');
-    if (!cancelBtn || !confirm('Batalkan pengajuan ini?')) return;
-    UI.busy(cancelBtn, true);
+    if (cancelBtn) openDetail(cancelBtn.dataset.cancel, true);
+  });
+
+  detailActions.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-action="cancel"]')) return;
+    cancelForm.hidden = false;
+    cancelForm.reason.focus();
+  });
+
+  cancelForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = cancelForm.querySelector('button');
+    UI.busy(button, true);
+    UI.hideError();
     try {
-      await Api.request(`/bookings/${cancelBtn.dataset.cancel}/cancel`, { method: 'PATCH' });
-      UI.toast('Pengajuan dibatalkan.');
+      await Api.request(`/bookings/${current.id}/cancel`, {
+        method: 'PATCH',
+        body: { reason: cancelForm.reason.value.trim() },
+      });
+      dialog.close();
+      UI.toast('Pengajuan dibatalkan. Admin sudah diberi tahu.');
       load();
     } catch (err) {
-      UI.toast(err.message, 'error');
-      UI.busy(cancelBtn, false);
+      UI.showError(err.message);
+    } finally {
+      UI.busy(button, false);
     }
+  });
+
+  dialog.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) dialog.close();
   });
 
   statusSelect.addEventListener('change', () => {

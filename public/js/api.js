@@ -150,6 +150,13 @@ const UI = (() => {
     return date < today || (date === today && startTime <= now.slice(11, 16));
   };
 
+  // Ended when the end time <= now (Jakarta).
+  const hasEnded = (date, endTime) => {
+    const now = nowJakarta();
+    const today = now.slice(0, 10);
+    return date < today || (date === today && endTime <= now.slice(11, 16));
+  };
+
   const shiftDate = (date, days) => {
     const d = new Date(`${date}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + days);
@@ -183,6 +190,38 @@ const UI = (() => {
   const statusBadge = (status) =>
     `<span class="badge badge-${esc(status.toLowerCase())}">${esc(STATUS_LABEL[status] ?? status)}</span>`;
 
+  const EVENT_LABEL = {
+    SUBMITTED: 'Diajukan',
+    APPROVED: 'Disetujui',
+    REJECTED: 'Ditolak',
+    CANCELLED: 'Dibatalkan',
+  };
+  const formatDateTime = (iso) =>
+    new Date(iso).toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+
+  // Parcel-tracking style history. "Selesai" is not stored: it is derived from APPROVED + end time passed.
+  function stepper(b) {
+    const events = b.events?.length ? b.events : [{ type: 'SUBMITTED', createdAt: b.createdAt, actor: b.user }];
+    const steps = events.map((e) => {
+      const meta = [formatDateTime(e.createdAt), e.actor ? `oleh ${e.actor.name}` : ''].filter(Boolean).join(' · ');
+      const note = e.note ? `<small class="step-note">Alasan: ${esc(e.note)}</small>` : '';
+      return `<li class="step done step-${esc(e.type.toLowerCase())}"><strong>${esc(EVENT_LABEL[e.type] ?? e.type)}</strong><small>${esc(meta)}</small>${note}</li>`;
+    });
+
+    if (b.status === 'PENDING') {
+      steps.push('<li class="step current"><strong>Menunggu persetujuan admin</strong></li>');
+    }
+    if (b.status === 'PENDING' || b.status === 'APPROVED') {
+      const ended = b.status === 'APPROVED' && hasEnded(b.date, b.endTime);
+      steps.push(
+        `<li class="step ${ended ? 'done step-finished' : 'upcoming'}"><strong>Selesai</strong><small>${ended ? 'Kegiatan sudah berakhir' : `setelah ${esc(b.endTime)}, ${esc(formatDateShort(b.date))}`}</small></li>`,
+      );
+    }
+    return `<ol class="stepper">${steps.join('')}</ol>`;
+  }
+
   let toastTimer;
   function toast(message, type = 'info') {
     const el = document.getElementById('toast');
@@ -209,7 +248,7 @@ const UI = (() => {
   }
 
   return {
-    esc, todayJakarta, hasStarted, shiftDate, formatDate, formatDateShort,
+    esc, todayJakarta, hasStarted, hasEnded, shiftDate, formatDate, formatDateShort, stepper,
     statusBadge, userTypeLabel, toast, showError, hideError, busy,
   };
 })();

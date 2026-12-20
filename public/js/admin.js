@@ -15,7 +15,8 @@
   const dialog = $('detail');
   const detailBody = $('detail-body');
   const detailActions = $('detail-actions');
-  const rejectForm = $('reject-form');
+  const reasonForm = $('reason-form');
+  let reasonMode = null; // 'reject' | 'cancel'
   let page = 1;
   let current = null; // booking shown in the dialog
 
@@ -103,9 +104,11 @@
         ${row('Waktu', `${UI.esc(UI.formatDate(b.date))}, ${UI.esc(b.startTime)}–${UI.esc(b.endTime)}`)}
         ${row('Peserta', `${b.participants} orang`)}
         ${row('Peminjam', `${UI.esc(b.user.name)} <small class="muted">${UI.esc(UI.userTypeLabel(b.user.userType))} · ${UI.esc(b.user.idNumber)}</small><small class="muted">${UI.esc(b.user.email)}${b.user.phone ? ` · ${UI.esc(b.user.phone)}` : ''}</small>`)}
-        ${row('Status', `${UI.statusBadge(b.status)}${b.rejectReason ? `<small class="muted">Alasan: ${UI.esc(b.rejectReason)}</small>` : ''}`)}
+        ${row('Status', UI.statusBadge(b.status))}
         ${row('Diajukan', UI.esc(submitted))}
-      </table>`;
+      </table>
+      <h4>Riwayat status</h4>
+      ${UI.stepper(b)}`;
 
     const pending = b.status === 'PENDING';
     const cancellable = ['PENDING', 'APPROVED'].includes(b.status) && !UI.hasStarted(b.date, b.startTime);
@@ -115,9 +118,18 @@
       ${pending ? '<button type="button" class="contrast outline" data-action="reject">Tolak</button>' : ''}
       ${pending ? '<button type="button" data-action="approve">Setujui</button>' : ''}`;
 
-    rejectForm.hidden = true;
-    rejectForm.reset();
+    reasonForm.hidden = true;
+    reasonForm.reset();
     dialog.showModal();
+  }
+
+  // Reject and cancel both require a reason; one form serves both.
+  function askReason(mode) {
+    reasonMode = mode;
+    $('reason-label').textContent = mode === 'reject' ? 'Alasan penolakan' : 'Alasan pembatalan';
+    $('reason-submit').textContent = mode === 'reject' ? 'Kirim penolakan' : 'Batalkan booking';
+    reasonForm.hidden = false;
+    reasonForm.reason.focus();
   }
 
   async function act(path, body, message) {
@@ -152,22 +164,24 @@
         UI.busy(btn, false);
         break;
       case 'reject':
-        rejectForm.hidden = false;
-        rejectForm.reason.focus();
+        askReason('reject');
         break;
       case 'cancel':
-        if (confirm('Batalkan booking ini? Peminjam akan diberi tahu lewat email.')) {
-          await act(`/bookings/${id}/cancel`, undefined, 'Booking dibatalkan. Email dikirim ke peminjam.');
-        }
+        askReason('cancel');
         break;
     }
   });
 
-  rejectForm.addEventListener('submit', async (e) => {
+  reasonForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = rejectForm.querySelector('button');
+    const btn = $('reason-submit');
+    const body = { reason: reasonForm.reason.value.trim() };
     UI.busy(btn, true);
-    await act(`/bookings/${current.id}/reject`, { reason: rejectForm.reason.value.trim() }, 'Pengajuan ditolak. Email dikirim ke peminjam.');
+    if (reasonMode === 'reject') {
+      await act(`/bookings/${current.id}/reject`, body, 'Pengajuan ditolak. Email dikirim ke peminjam.');
+    } else {
+      await act(`/bookings/${current.id}/cancel`, body, 'Booking dibatalkan. Email dikirim ke peminjam.');
+    }
     UI.busy(btn, false);
   });
 

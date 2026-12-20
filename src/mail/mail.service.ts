@@ -75,7 +75,7 @@ export class MailService {
     await this.send(
       to,
       `[BookARoom] Pengajuan dibatalkan: ${b.activity}`,
-      `<p>Pengajuan ini dibatalkan oleh ${who}.</p>${this.detail(b)}`,
+      `<p>Pengajuan ini dibatalkan oleh ${who}.</p><p>Alasan: ${esc(b.cancelReason ?? '-')}</p>${this.detail(b)}`,
     );
   }
 

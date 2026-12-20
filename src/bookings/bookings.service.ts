@@ -13,6 +13,7 @@ import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BOOKING_INCLUDE, type BookingWithRelations } from './booking.types';
 import { AdminBookingsQueryDto, CalendarQueryDto, MyBookingsQueryDto } from './dto/booking-query.dto';
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { RejectBookingDto } from './dto/reject-booking.dto';
 
@@ -84,6 +85,8 @@ export class BookingsService {
         startTime: dto.startTime,
         endTime: dto.endTime,
         letterPath,
+        // Nested write: the booking and its first history event are created in one query.
+        events: { create: { type: 'SUBMITTED', actorId: user.id } },
       },
       include: BOOKING_INCLUDE,
     });
@@ -128,11 +131,16 @@ export class BookingsService {
 
   async findOne(id: string, user: AuthUser) {
     const b = await this.getAccessible(id, user);
+    const events = await this.prisma.bookingEvent.findMany({
+      where: { bookingId: id },
+      orderBy: { createdAt: 'asc' },
+      select: { type: true, note: true, createdAt: true, actor: { select: { name: true, role: true } } },
+    });
     // Lets the admin see that a PENDING request now clashes with an approved booking or a block.
     const nowConflicting =
       b.status === 'PENDING' &&
       !(await this.availability.isFree(this.prisma, b.roomId, fromDbDate(b.date), b.startTime, b.endTime, b.id)).free;
-    return { ...this.toView(b), nowConflicting };
+    return { ...this.toView(b), nowConflicting, events };
   }
 
   async getLetter(id: string, user: AuthUser) {
@@ -170,6 +178,8 @@ export class BookingsService {
       const slot = await this.availability.isFree(tx, b.roomId, date, b.startTime, b.endTime, b.id);
       if (!slot.free) throw this.unavailable(slot, 'Jadwal sudah terisi booking lain yang disetujui');
 
+      // Status and history change together, inside the same transaction.
+      await tx.bookingEvent.create({ data: { bookingId: id, type: 'APPROVED', actorId: admin.id } });
       return tx.booking.update({
         where: { id },
         data: { status: 'APPROVED', reviewedById: admin.id, reviewedAt: new Date() },
@@ -185,19 +195,24 @@ export class BookingsService {
   async reject(id: string, dto: RejectBookingDto, admin: AuthUser) {
     await this.findOrThrow(id);
 
-    // Atomic status check: fails if someone else already processed it.
-    const { count } = await this.prisma.booking.updateMany({
-      where: { id, status: 'PENDING' },
-      data: { status: 'REJECTED', rejectReason: dto.reason, reviewedById: admin.id, reviewedAt: new Date() },
-    });
-    if (count === 0) throw new BadRequestException('Hanya pengajuan PENDING yang bisa diproses');
+    const booking = await this.prisma.$transaction(async (tx) => {
+      // Atomic status check: fails if someone else already processed it.
+      const { count } = await tx.booking.updateMany({
+        where: { id, status: 'PENDING' },
+        data: { status: 'REJECTED', rejectReason: dto.reason, reviewedById: admin.id, reviewedAt: new Date() },
+      });
+      if (count === 0) throw new BadRequestException('Hanya pengajuan PENDING yang bisa diproses');
 
-    const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
+      await tx.bookingEvent.create({
+        data: { bookingId: id, type: 'REJECTED', actorId: admin.id, note: dto.reason },
+      });
+      return tx.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
+    });
     await this.mail.safeSend(() => this.mail.sendRejected(booking));
     return this.toView(booking);
   }
 
-  async cancel(id: string, user: AuthUser) {
+  async cancel(id: string, dto: CancelBookingDto, user: AuthUser) {
     const b = await this.getAccessible(id, user);
     if (b.status !== 'PENDING' && b.status !== 'APPROVED') {
       throw new BadRequestException('Hanya pengajuan PENDING atau APPROVED yang bisa dibatalkan');
@@ -206,13 +221,18 @@ export class BookingsService {
       throw new BadRequestException('Waktu mulai sudah lewat');
     }
 
-    const { count } = await this.prisma.booking.updateMany({
-      where: { id, status: { in: ['PENDING', 'APPROVED'] } },
-      data: { status: 'CANCELLED' },
-    });
-    if (count === 0) throw new BadRequestException('Pengajuan sudah diproses');
+    const booking = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.updateMany({
+        where: { id, status: { in: ['PENDING', 'APPROVED'] } },
+        data: { status: 'CANCELLED', cancelReason: dto.reason },
+      });
+      if (count === 0) throw new BadRequestException('Pengajuan sudah diproses');
 
-    const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
+      await tx.bookingEvent.create({
+        data: { bookingId: id, type: 'CANCELLED', actorId: user.id, note: dto.reason },
+      });
+      return tx.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
+    });
     // Notify the other party: borrower if an admin cancelled, admin otherwise.
     const byAdmin = user.role === 'ADMIN' && b.userId !== user.id;
     await this.mail.safeSend(() => this.mail.sendCancelled(booking, byAdmin));
