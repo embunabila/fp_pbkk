@@ -5,9 +5,22 @@ import { Controller, Get, Render } from '@nestjs/common';
 @Controller()
 export class PagesController {
   @Get()
+  @Render('pages/home')
+  home() {
+    return { title: 'Ruangan sekarang' };
+  }
+
+  @Get('kalender')
   @Render('pages/calendar')
   calendar() {
     return { title: 'Kalender' };
+  }
+
+  // The room id is read from the URL by public/js/room.js; a wrong id shows "not found" there.
+  @Get('ruangan/:id')
+  @Render('pages/room')
+  room() {
+    return { title: 'Detail ruangan' };
   }
 
   @Get('login')

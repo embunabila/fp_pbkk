@@ -66,7 +66,7 @@
         : '';
       return `
         <article class="room-result">
-          <header><strong>${UI.esc(r.name)}</strong> · ${UI.esc(r.building)}</header>
+          <header><a href="/ruangan/${UI.esc(r.id)}"><strong>${UI.esc(r.name)}</strong></a> · ${UI.esc(r.building)}</header>
           <p>Kapasitas ${r.capacity} orang (sisa ${r.spareSeats} kursi)
             ${r.facilities.length ? `<br><small>${r.facilities.map(UI.esc).join(', ')}</small>` : ''}</p>
           ${pending}

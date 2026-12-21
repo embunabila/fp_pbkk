@@ -8,6 +8,7 @@ import request from 'supertest';
 import type { Response } from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { ClockService } from '../src/common/clock.service';
 import { MailService } from '../src/mail/mail.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -23,12 +24,25 @@ export const mailMock = {
   sendRoomUnavailable: jest.fn(async (_booking: unknown, _cause: string) => undefined),
 };
 
-// Same global setup as main.ts.
-export async function createTestApp() {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+// A clock the test can set, so time-dependent results do not depend on when the tests run.
+export class FakeClock {
+  constructor(
+    public date: string,
+    public time: string,
+  ) {}
+
+  now() {
+    return { date: this.date, time: this.time };
+  }
+}
+
+// Same global setup as main.ts. Pass a FakeClock to freeze "now" (ClockService only).
+export async function createTestApp(clock?: FakeClock) {
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailService)
-    .useValue(mailMock)
-    .compile();
+    .useValue(mailMock);
+  if (clock) builder = builder.overrideProvider(ClockService).useValue(clock);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
@@ -56,7 +70,15 @@ let nrpCounter = 5025000000;
 
 export async function createUser(
   prisma: PrismaService,
-  opts: { email: string; password?: string; role?: Role; name?: string; userType?: UserType; idNumber?: string },
+  opts: {
+    email: string;
+    password?: string;
+    role?: Role;
+    name?: string;
+    userType?: UserType;
+    idNumber?: string;
+    phone?: string;
+  },
 ) {
   return prisma.user.create({
     data: {
@@ -65,6 +87,7 @@ export async function createUser(
       userType: opts.userType ?? 'MAHASISWA',
       idNumber: opts.idNumber ?? String(++nrpCounter),
       role: opts.role ?? 'PEMINJAM',
+      phone: opts.phone,
       // Low cost keeps tests fast; the app itself uses 10.
       passwordHash: await bcrypt.hash(opts.password ?? 'rahasia123', 4),
     },

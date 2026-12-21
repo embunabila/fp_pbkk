@@ -1,0 +1,11 @@
+<%- include('../partials/head', { title }) %>
+<p><a href="/">← Semua ruangan</a></p>
+
+<div id="room" aria-busy="true"></div>
+
+<section>
+  <h2>Jadwal 7 hari ke depan</h2>
+  <p class="muted">Hanya booking yang sudah disetujui dan blokir ruangan.</p>
+  <div id="schedule"></div>
+</section>
+<%- include('../partials/foot', { script: 'room' }) %>

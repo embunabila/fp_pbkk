@@ -188,6 +188,20 @@ const UI = (() => {
   };
   const userTypeLabel = (type) => USER_TYPE_LABEL[type] ?? type;
 
+  // Room status now (GET /rooms/status-now, /rooms/:id/schedule) -> badge.
+  const hhmm = (t) => t.replace(':', '.');
+  const ROOM_STATE = {
+    FREE: (s) => ({ cls: 'state-free', text: `Kosong sampai ${hhmm(s.until)}` }),
+    IN_USE: (s) => ({ cls: 'state-busy', text: `Dipakai: ${s.label}, selesai ${hhmm(s.until)}` }),
+    BLOCKED: (s) => ({ cls: 'state-blocked', text: `Diblokir: ${s.label}, sampai ${hhmm(s.until)}` }),
+    CLOSED: () => ({ cls: 'state-closed', text: 'Tutup (buka 07.00–21.00)' }),
+    INACTIVE: () => ({ cls: 'state-closed', text: 'Ruangan nonaktif' }),
+  };
+  const roomState = (status) => {
+    const { cls, text } = ROOM_STATE[status.state](status);
+    return `<span class="room-state ${cls}">${esc(text)}</span>`;
+  };
+
   const statusBadge = (status) =>
     `<span class="badge badge-${esc(status.toLowerCase())}">${esc(STATUS_LABEL[status] ?? status)}</span>`;
 
@@ -250,6 +264,6 @@ const UI = (() => {
 
   return {
     esc, todayJakarta, hasStarted, hasEnded, shiftDate, formatDate, formatDateShort, stepper,
-    statusBadge, userTypeLabel, toast, showError, hideError, busy,
+    statusBadge, roomState, userTypeLabel, toast, showError, hideError, busy,
   };
 })();

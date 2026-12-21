@@ -2,16 +2,16 @@
 
 A campus room booking website, built as the Framework Programming (PBKK) final project (Custom Project).
 
-BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are taken on a calendar, or search for a free room that fits. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email. Every request keeps a status history, like a parcel tracker.
+BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are free right now, check a calendar, or search for a free room that fits. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email. Every request keeps a status history, like a parcel tracker.
 
-- Full documentation (idea, 10 user stories, database schema, endpoints, design decisions): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+- Full documentation (idea, 11 user stories, database schema, endpoints, design decisions, photo credits): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
 - Demo video: see [`youtube.link`](youtube.link)
 
 ## Features
 
 | Role | What they can do |
 | --- | --- |
-| Guest | View the room calendar (approved bookings and room blocks), search for free rooms, register as Mahasiswa / Dosen / Tendik, sign in |
+| Guest | See every room's status right now, open a room page with its 7-day schedule, view the calendar (approved bookings and room blocks), search for free rooms, register as Mahasiswa / Dosen / Tendik, sign in |
 | Borrower | Search for a free room, submit a booking with a PDF letter (with suggestions when the slot is taken), view their history and status timeline, cancel with a reason |
 | Admin | Dashboard with statistics, search and filter requests, open letters, approve, reject or cancel with a reason, manage rooms and photos, block a room for a date range, deactivate a room |
 
@@ -25,6 +25,9 @@ What is new in v2:
 - **Smart room search** (`/cari`): free rooms that fit the number of participants and facilities, best fit first.
 - **Suggestions on a clash.** When a slot is taken, the 409 response suggests other rooms at the same time and other times in the same room.
 - **HTML emails** with a status badge, a detail table, a reason box and a button that opens the request.
+- **"Rooms now" home page.** Room cards with a photo and a live status: free until 13.00, in use until 11.30, blocked, or closed. Refreshes every minute.
+- **Room page** (`/ruangan/:id`) with photo, facilities, status now and the schedule for the next 7 days.
+- **Placeholder room photos** added by the seed (free photos from Unsplash, credited in the documentation).
 
 Key rules:
 
@@ -99,9 +102,9 @@ The seed creates:
 
 - 1 admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (category Tendik, NIP `198001012010011001`)
 - 1 sample borrower: `peminjam@bookaroom.test` / `peminjam123` (category Mahasiswa, NRP `5025221001`)
-- 8 rooms (Ruang Sidang 1.2.1, Ruang Sidang 2.1.1, Ruang Seminar S2 1–3, Aula Estein, Aula Tesla, Ruang Rapat Dekanat)
+- 8 rooms (Ruang Sidang 1.2.1, Ruang Sidang 2.1.1, Ruang Seminar S2 1–3, Aula Estein, Aula Tesla, Ruang Rapat Dekanat), each with a placeholder photo from `prisma/seed-photos/` copied into the upload folder
 
-The seed is safe to run more than once; existing data is not duplicated.
+The seed is safe to run more than once; existing data is not duplicated. A photo is only added to a room that has none, so a photo uploaded by the admin is kept.
 
 ## Running the app
 
@@ -113,7 +116,9 @@ Open http://localhost:3000.
 
 | Page | Access |
 | --- | --- |
-| `/` | Room calendar (public) |
+| `/` | Rooms now: every room with its status right now (public) |
+| `/kalender` | Room calendar per day (public) |
+| `/ruangan/:id` | Room page: photo, facilities, status, 7-day schedule (public) |
 | `/cari` | Search for a free room (public) |
 | `/login`, `/register` | Sign in and register |
 | `/pengajuan/baru` | Booking form (signed in) |
@@ -164,7 +169,7 @@ src/
   common/        ClockService, time, upload, pagination and transform helpers
 views/           EJS templates (partials, pages, emails)
 public/        frontend CSS and JavaScript
-prisma/        schema.prisma, migrations, seed.ts
+prisma/        schema.prisma, migrations, seed.ts, seed-photos/ (placeholder room photos)
 test/          E2E tests and helpers
 docs/          Custom Project documentation
 ```

@@ -12,6 +12,7 @@ BookARoom is a campus room booking website. Rooms used to be booked over chat an
 
 The solution:
 
+- A **"rooms now" home page** showing which rooms are free right now, and a **room page** with a 7-day schedule.
 - A **public calendar** showing which rooms are taken or blocked each day.
 - A **room search** that lists free rooms that fit, best fit first.
 - A **booking form** with a PDF letter attached, which rejects clashing schedules right away and suggests other rooms or times.
@@ -42,7 +43,7 @@ Besides the role, every user has a **category**: Mahasiswa (student, NRP), Dosen
 
 ## 2. Features (user stories)
 
-There are 10 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-10 added in v2. Every criterion below is covered by a test in `test/`.
+There are 11 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-11 added in v2. Every criterion below is covered by a test in `test/`.
 
 ### US-1. Registration and login (everyone)
 
@@ -149,6 +150,20 @@ As a borrower, I say what I need and see which rooms are free, instead of guessi
 - The same schedule rules as a booking apply (400 for a past time, end ≤ start, or outside 07:00–21:00).
 - "Ajukan" on a result opens the booking form with everything filled in.
 
+### US-11. Rooms now and room page (everyone)
+
+As anyone, I open the website and see right away which rooms are free now, and I can look at one room in detail.
+
+- The home page (`/`) shows a card per active room: photo, name, building, capacity and its status right now:
+  - **Free** until the next approved booking or block, or until 21:00.
+  - **In use** with the activity and organization, until it ends. Back-to-back bookings count as one, so "until" is when the room is really free again.
+  - **Blocked** with the block reason.
+  - **Closed** outside 07:00–21:00.
+- PENDING requests do not make a room "in use". Inactive rooms are not listed. The page can be filtered by building or to free rooms only, and refreshes every minute.
+- The calendar moved to `/kalender`.
+- The room page (`/ruangan/:id`) shows the photo, facilities, status now and a schedule for the next 7 days (approved bookings and blocks). It has a button that opens the booking form with the room filled in. Room names in the search results link to it.
+- Only the activity and organization of a booking are shown; the borrower's name, email and phone are never sent.
+
 ### Technical requirements
 
 | Requirement | Implementation |
@@ -158,7 +173,7 @@ As a borrower, I say what I need and see which rooms are free, instead of guessi
 | File upload | Room photos (JPG/PNG) and request letters (PDF), stored locally, up to 2 MB, checked by magic bytes |
 | Authentication & authorization | JWT access + refresh token, `JwtAuthGuard` (401), `RolesGuard` (403), ownership check in the service (403) |
 | Search & filtering | `/rooms` (name, building, capacity, facility), `/rooms/available` (free rooms by time, participants, facilities, building), admin `/bookings` (activity/organization, status, room, dates), `/bookings/me` (status), lists paginated |
-| E2E tests | 9 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
+| E2E tests | 10 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
 
 ## 3. Database schema
 
@@ -278,7 +293,9 @@ Every list accepts `?page=` (default 1) and `?limit=` (default 10, max 50) and r
 | GET | `/auth/me` | Signed in | 200, 401 |
 | GET | `/rooms?search=&building=&minCapacity=&facility=&includeInactive=&page=&limit=` | Public | 200, 400 |
 | GET | `/rooms/available?date=&startTime=&endTime=&participants=&facilities=&building=` | Public | 200, 400 |
+| GET | `/rooms/status-now?building=` | Public | 200 |
 | GET | `/rooms/:id` | Public | 200, 400, 404 |
+| GET | `/rooms/:id/schedule?days=` (1–14, default 7) | Public | 200, 400, 404 |
 | POST | `/rooms` (multipart, field `photo`) | Admin | 201, 400, 401, 403, 413 |
 | PATCH | `/rooms/:id` (multipart, `photo` optional) | Admin | 200, 400, 403, 404, 413 |
 | DELETE | `/rooms/:id` | Admin | 200, 403, 404, 409 |
@@ -299,9 +316,9 @@ Every list accepts `?page=` (default 1) and `?limit=` (default 10, max 50) and r
 | PATCH | `/bookings/:id/cancel` (body `reason`) | Owner / admin | 200, 400, 403, 404 |
 | GET | `/admin/stats` | Admin | 200, 403 |
 
-`/rooms/available` is declared before `/rooms/:id` in the controller; otherwise NestJS would treat "available" as an id and `ParseUUIDPipe` would answer 400.
+`/rooms/available` and `/rooms/status-now` are declared before `/rooms/:id` in the controller; otherwise NestJS would treat them as an id and `ParseUUIDPipe` would answer 400.
 
-Web pages (EJS) are served at `/`, `/cari` (room search), `/login`, `/register`, `/pengajuan/baru` (new booking), `/riwayat` (history), `/admin` and `/admin/ruangan` (rooms). Pages are only shells; data is loaded in the browser through the API above, so access control stays in the API guards.
+Web pages (EJS) are served at `/` (rooms now), `/kalender` (calendar), `/ruangan/:id` (room page), `/cari` (room search), `/login`, `/register`, `/pengajuan/baru` (new booking), `/riwayat` (history), `/admin` and `/admin/ruangan` (rooms). Pages are only shells; data is loaded in the browser through the API above, so access control stays in the API guards.
 
 ## 5. Security
 
@@ -335,7 +352,9 @@ Web pages (EJS) are served at `/`, `/cari` (room search), `/login`, `/register`,
 | Prisma 6 | Prisma 7 and later require `prisma.config.ts` and a driver adapter |
 | One `AvailabilityService` answers "is room X free on date Y from A to B?" | Bookings, approval, room blocks, search and suggestions all need the same answer, which must count both APPROVED bookings and blocks. Keeping the rule in one place means it cannot drift between features |
 | `busySlots` loads all busy slots for many rooms in 2 queries | Searching 8 rooms costs 2 queries instead of 16 (no N+1 problem) |
-| `ClockService` provides "now" | Time is injected through NestJS dependency injection, so a test can replace it with a fixed time |
+| `ClockService` provides "now" | Time is injected through NestJS dependency injection, so a test can replace it with a fixed time. `test/room-status.e2e-spec.ts` uses a `FakeClock` so "free until 13:00" or "closed" does not depend on when the tests run |
+| Room status computed, not stored | The status is derived from approved bookings and blocks at request time, so it can never be out of date. All rooms cost 3 queries in total |
+| Placeholder photos copied by the seed | The photos go through the same folder and UUID file names as an admin upload, so they are served by the same endpoint and can be replaced from the room management page |
 | Status history written in the same transaction as the status change | The status and its history can never disagree |
 | Two-step confirmation with `expectedIds` for blocks and deactivation | Safe from a wrong click, but the admin does not have to cancel bookings one by one. The second step is checked against the current data, so a request that arrived in between is never released silently |
 | `release-bookings.ts` shared by blocks and deactivation | Same rules, written once |
@@ -351,11 +370,25 @@ Web pages (EJS) are served at `/`, `/cari` (room search), `/login`, `/register`,
 | Signing in on several devices at once | One refresh token per user keeps it simple; signing in on a new device ends the old session |
 | Real building, capacity and facility data | The seed uses estimates; the admin can change them on the room management page |
 | Verifying NRP / NIP against official campus data | Only the format is checked. Real verification needs the campus SSO, which is not available to this project |
-| "Free now" home page and room detail page | Planned for v2 but left out to fit the time |
 | Google Calendar-style month and week views (FullCalendar) | Planned for v2 but left out to fit the time; the day view shows bookings and blocks |
 | Booking rules per category (e.g. a room only for lecturers) | Optional idea, not built |
 
-## 8. Tests
+## 8. Room photo credits
+
+The seed uses placeholder photos, not photos of the real rooms. They come from [Unsplash](https://unsplash.com) and are free to use under the [Unsplash License](https://unsplash.com/license); credit is not required but is given here.
+
+| Room | Photo | Photographer |
+| --- | --- | --- |
+| Ruang Sidang 1.2.1 | [Conference table](https://unsplash.com/photos/oval-brown-wooden-conference-table-and-chairs-inside-conference-room-GWe0dlVD9e0) | Benjamin Child |
+| Ruang Sidang 2.1.1 | [Conference room](https://unsplash.com/photos/a-conference-room-with-a-desk-and-chairs-hXVqKaON_4s) | arifwdn |
+| Ruang Seminar S2 1 | [Classroom](https://unsplash.com/photos/an-empty-classroom-with-tables-and-chairs-0rPuGQ5Wu7A) | Allen Y |
+| Ruang Seminar S2 2 | [Lecture hall](https://unsplash.com/photos/rows-of-empty-seats-in-a-lecture-hall-jLxGNbkXJYw) | Flanker Lee |
+| Ruang Seminar S2 3 | [Lecture hall](https://unsplash.com/photos/empty-lecture-hall-with-rows-of-seats-I8PUo5Xk8DU) | Zsófia Hajnal |
+| Aula Estein | [Auditorium](https://unsplash.com/photos/a-large-auditorium-with-rows-of-empty-seats-npM3PULabPU) | Andreas Burau |
+| Aula Tesla | [Auditorium](https://unsplash.com/photos/an-empty-auditorium-with-rows-of-empty-chairs-tCFbHdEIUMU) | Declan Sun |
+| Ruang Rapat Dekanat | [Boardroom](https://unsplash.com/photos/photo-of-dining-table-and-chairs-inside-room-eHD8Y1Znfpk) | Nastuh Abootalebi |
+
+## 9. Tests
 
 | File | Coverage |
 | --- | --- |
@@ -365,8 +398,9 @@ Web pages (EJS) are served at `/`, `/cari` (room search), `/login`, `/register`,
 | `test/booking-flow.e2e-spec.ts` | Approval (including two simultaneous approvals), rejection, cancellation with a reason, status history, admin list, statistics, and the full flow register → login → submit + PDF → approve → shown on the calendar |
 | `test/blocks.e2e-spec.ts` | Room blocks: two-step confirmation, stale `expectedIds`, effect on submitting and approving, calendar, RBAC, validation, list and delete |
 | `test/availability.e2e-spec.ts` | Free-room search: capacity, facilities, building, approved bookings, blocks, sort order, `pendingCount`, validation |
+| `test/room-status.e2e-spec.ts` | Room status now (free until, in use with back-to-back bookings, blocked, pending ignored, closed, inactive hidden, building filter) and the 7-day room schedule (no personal data, `days`, 400, 404), with a fixed clock |
 | `test/mail.e2e-spec.ts` | Rendered emails (recipient, subject, Indonesian date, link, reason, plain text), HTML escaping, sending without SMTP |
-| `test/pages.e2e-spec.ts` | All EJS pages and static files |
+| `test/pages.e2e-spec.ts` | All EJS pages (including `/kalender` and `/ruangan/:id`) and static files |
 | `test/input-normalization.e2e-spec.ts` | Case-insensitive email, whitespace-only rejection reason, facility filter |
 
 Each test file follows the lifecycle from the assignment: `beforeAll` creates the test app with the same setup as `main.ts`, `beforeEach` empties the database and creates users and tokens, and `afterAll` cleans the database and closes the app. `MailService` is replaced by a mock so tests can check which emails were sent without sending any; `test/mail.e2e-spec.ts` is the exception and checks the real templates.

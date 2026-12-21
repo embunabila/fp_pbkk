@@ -1,19 +1,42 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+import { matches, saveFile, uploadDir } from '../src/common/upload';
 
 const prisma = new PrismaClient();
 
 // Estimated data: replace building, capacity and facilities once the real data is known.
+// photo = placeholder from prisma/seed-photos (Unsplash License, credits in docs/DOCUMENTATION.md).
 const rooms = [
-  { name: 'Ruang Sidang 1.2.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'] },
-  { name: 'Ruang Sidang 2.1.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'] },
-  { name: 'Ruang Seminar S2 1', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'] },
-  { name: 'Ruang Seminar S2 2', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'] },
-  { name: 'Ruang Seminar S2 3', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'] },
-  { name: 'Aula Estein', building: 'Gedung A', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'] },
-  { name: 'Aula Tesla', building: 'Gedung B', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'] },
-  { name: 'Ruang Rapat Dekanat', building: 'Gedung A', capacity: 20, facilities: ['Proyektor', 'AC'] },
+  { name: 'Ruang Sidang 1.2.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'], photo: 'sidang-121.jpg' },
+  { name: 'Ruang Sidang 2.1.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'], photo: 'sidang-211.jpg' },
+  { name: 'Ruang Seminar S2 1', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-1.jpg' },
+  { name: 'Ruang Seminar S2 2', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-2.jpg' },
+  { name: 'Ruang Seminar S2 3', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-3.jpg' },
+  { name: 'Aula Estein', building: 'Gedung A', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-estein.jpg' },
+  { name: 'Aula Tesla', building: 'Gedung B', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-tesla.jpg' },
+  { name: 'Ruang Rapat Dekanat', building: 'Gedung A', capacity: 20, facilities: ['Proyektor', 'AC'], photo: 'rapat-dekanat.jpg' },
 ];
+
+// Copies a placeholder photo into the upload folder, the same way an admin upload is saved.
+// Returns null when the file is missing or not a JPG/PNG, so the seed still finishes.
+async function seedPhoto(file: string) {
+  let buf: Buffer;
+  try {
+    buf = await fs.readFile(path.join(__dirname, 'seed-photos', file));
+  } catch {
+    console.warn(`Foto ${file} tidak ada di prisma/seed-photos, dilewati.`);
+    return null;
+  }
+  const isPng = matches(buf, 'png');
+  if (!isPng && !matches(buf, 'jpg')) {
+    console.warn(`Foto ${file} bukan JPG/PNG, dilewati.`);
+    return null;
+  }
+  const name = await saveFile(buf, uploadDir('rooms'), isPng ? 'png' : 'jpg');
+  return `/uploads/rooms/${name}`;
+}
 
 async function main() {
   // Lower case, matching how the app stores emails.
@@ -52,14 +75,22 @@ async function main() {
   });
 
   // Rooms are created only if their name does not exist yet.
-  for (const room of rooms) {
-    const exists = await prisma.room.findFirst({ where: { name: room.name } });
-    if (!exists) {
-      await prisma.room.create({ data: room });
+  // A photo is added only to a room without one, so a photo uploaded by the admin is kept.
+  let photos = 0;
+  for (const { photo, ...room } of rooms) {
+    const existing = await prisma.room.findFirst({ where: { name: room.name } });
+    if (existing?.photoPath) continue;
+
+    const photoPath = await seedPhoto(photo);
+    if (photoPath) photos += 1;
+    if (existing) {
+      if (photoPath) await prisma.room.update({ where: { id: existing.id }, data: { photoPath } });
+    } else {
+      await prisma.room.create({ data: { ...room, photoPath } });
     }
   }
 
-  console.log(`Seed selesai: 1 admin, 1 peminjam, ${rooms.length} ruangan.`);
+  console.log(`Seed selesai: 1 admin, 1 peminjam, ${rooms.length} ruangan, ${photos} foto baru.`);
 }
 
 main()

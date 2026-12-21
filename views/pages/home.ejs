@@ -1,0 +1,19 @@
+<%- include('../partials/head', { title }) %>
+<hgroup>
+  <h1>Ruangan sekarang</h1>
+  <p>Status semua ruangan saat ini, diperbarui otomatis setiap menit. <a href="/kalender">Lihat kalender</a> untuk hari lain.</p>
+</hgroup>
+
+<div class="filters">
+  <select id="f-building" aria-label="Gedung">
+    <option value="">Semua gedung</option>
+  </select>
+  <label class="inline-check">
+    <input type="checkbox" id="f-free" role="switch">
+    Hanya yang kosong
+  </label>
+  <small class="muted" id="updated-at"></small>
+</div>
+
+<div class="room-grid" id="rooms" aria-busy="true" aria-live="polite"></div>
+<%- include('../partials/foot', { script: 'home' }) %>

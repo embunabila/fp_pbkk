@@ -13,6 +13,7 @@ import { imageUpload, uploadDir } from '../common/upload';
 import { AvailableRoomsQueryDto } from './dto/available-rooms-query.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { DeactivateRoomDto } from './dto/deactivate-room.dto';
+import { ScheduleQueryDto, StatusNowQueryDto } from './dto/schedule-query.dto';
 import { RoomQueryDto } from './dto/room-query.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
 import { RoomsService } from './rooms.service';
@@ -29,10 +30,16 @@ export class RoomsController {
     return this.rooms.findAll(q);
   }
 
-  // Must be declared before ':id', otherwise "available" is parsed as an id (400 from ParseUUIDPipe).
+  // 'available' and 'status-now' must be declared before ':id', otherwise they are parsed as an id
+  // (400 from ParseUUIDPipe).
   @Get('available')
   available(@Query() q: AvailableRoomsQueryDto) {
     return this.availability.search(q);
+  }
+
+  @Get('status-now')
+  statusNow(@Query() q: StatusNowQueryDto) {
+    return this.availability.statusNow(q.building);
   }
 
   @Get(':id')
@@ -59,6 +66,12 @@ export class RoomsController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     return this.rooms.update(id, dto, file);
+  }
+
+  // Public: approved bookings (activity and organization only) and blocks for the next days.
+  @Get(':id/schedule')
+  schedule(@Param('id', ParseUUIDPipe) id: string, @Query() q: ScheduleQueryDto) {
+    return this.availability.schedule(id, q.days ?? 7);
   }
 
   // An action, not a new resource: 200 instead of 201.

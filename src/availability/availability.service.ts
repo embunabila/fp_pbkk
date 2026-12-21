@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClockService } from '../common/clock.service';
-import { fromMin, toDbDate, toMin } from '../common/time';
+import { addDays, fromDbDate, fromMin, toDbDate, toMin } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
 
 // Works with the normal client or inside a transaction.
@@ -12,12 +12,21 @@ export type Availability =
   | { free: false; reason: 'BOOKED' }
   | { free: false; reason: 'BLOCKED'; blockReason: string };
 
-// Times in minutes since midnight.
+// Times in minutes since midnight. label = "activity · organization" or the block reason.
 export interface Slot {
   start: number;
   end: number;
   kind: 'BOOKED' | 'BLOCKED';
+  label: string;
 }
+
+// What a room is doing right now. `until` is "HH:mm".
+export type RoomStatus =
+  | { state: 'FREE'; until: string }
+  | { state: 'IN_USE'; until: string; label: string }
+  | { state: 'BLOCKED'; until: string; label: string }
+  | { state: 'CLOSED' }
+  | { state: 'INACTIVE' };
 export interface Gap {
   start: number;
   end: number;
@@ -91,16 +100,22 @@ export class AvailabilityService {
     const day = toDbDate(date);
     const bookings = await db.booking.findMany({
       where: { roomId: { in: roomIds }, date: day, status: 'APPROVED' },
-      select: { roomId: true, startTime: true, endTime: true },
+      select: { roomId: true, startTime: true, endTime: true, activity: true, organization: true },
     });
     const blocks = await db.roomBlock.findMany({
       where: { roomId: { in: roomIds }, dateFrom: { lte: day }, dateTo: { gte: day } },
-      select: { roomId: true, startTime: true, endTime: true },
+      select: { roomId: true, startTime: true, endTime: true, reason: true },
     });
 
     const map = new Map<string, Slot[]>(roomIds.map((id) => [id, []]));
-    for (const b of bookings) map.get(b.roomId)?.push({ start: toMin(b.startTime), end: toMin(b.endTime), kind: 'BOOKED' });
-    for (const k of blocks) map.get(k.roomId)?.push({ start: toMin(k.startTime), end: toMin(k.endTime), kind: 'BLOCKED' });
+    for (const b of bookings) {
+      map.get(b.roomId)?.push({
+        start: toMin(b.startTime), end: toMin(b.endTime), kind: 'BOOKED', label: `${b.activity} · ${b.organization}`,
+      });
+    }
+    for (const k of blocks) {
+      map.get(k.roomId)?.push({ start: toMin(k.startTime), end: toMin(k.endTime), kind: 'BLOCKED', label: k.reason });
+    }
     for (const slots of map.values()) slots.sort((a, b) => a.start - b.start);
     return map;
   }
@@ -195,6 +210,73 @@ export class AvailabilityService {
       .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted) || a - b)
       .slice(0, limit)
       .map((s) => ({ startTime: fromMin(s), endTime: fromMin(s + duration) }));
+  }
+
+  // Home page: every active room with what it is doing now. 3 queries in total.
+  async statusNow(building?: string) {
+    const rooms = await this.prisma.room.findMany({
+      where: { isActive: true, ...(building ? { building: { equals: building, mode: 'insensitive' } } : {}) },
+      select: { id: true, name: true, building: true, capacity: true, facilities: true, photoPath: true },
+      orderBy: [{ building: 'asc' }, { name: 'asc' }],
+    });
+    const now = this.clock.now();
+    const busy = await this.busySlots(this.prisma, rooms.map((r) => r.id), now.date);
+    return rooms.map((r) => ({ ...r, status: this.statusAt(busy.get(r.id)!, toMin(now.time)) }));
+  }
+
+  // Room detail page: room, status now and the next `days` days (approved bookings and blocks only).
+  async schedule(roomId: string, days: number) {
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: { id: true, name: true, building: true, capacity: true, facilities: true, photoPath: true, isActive: true },
+    });
+    if (!room) throw new NotFoundException('Ruangan tidak ditemukan');
+
+    const now = this.clock.now();
+    const last = addDays(now.date, days - 1);
+    // Activity and organization only: the borrower's name, email and phone stay private.
+    const bookings = await this.prisma.booking.findMany({
+      where: { roomId, status: 'APPROVED', date: { gte: toDbDate(now.date), lte: toDbDate(last) } },
+      select: { date: true, startTime: true, endTime: true, activity: true, organization: true },
+    });
+    const blocks = await this.prisma.roomBlock.findMany({
+      where: { roomId, dateFrom: { lte: toDbDate(last) }, dateTo: { gte: toDbDate(now.date) } },
+      select: { dateFrom: true, dateTo: true, startTime: true, endTime: true, reason: true },
+    });
+
+    const schedule = Array.from({ length: days }, (_, i) => {
+      const date = addDays(now.date, i);
+      const items = [
+        ...bookings
+          .filter((b) => fromDbDate(b.date) === date)
+          .map((b) => ({ kind: 'BOOKED' as const, startTime: b.startTime, endTime: b.endTime, label: `${b.activity} · ${b.organization}` })),
+        ...blocks
+          .filter((k) => fromDbDate(k.dateFrom) <= date && date <= fromDbDate(k.dateTo))
+          .map((k) => ({ kind: 'BLOCKED' as const, startTime: k.startTime, endTime: k.endTime, label: k.reason })),
+      ].sort((a, b) => a.startTime.localeCompare(b.startTime));
+      return { date, items };
+    });
+
+    const status: RoomStatus = room.isActive
+      ? this.statusAt((await this.busySlots(this.prisma, [roomId], now.date)).get(roomId)!, toMin(now.time))
+      : { state: 'INACTIVE' };
+    return { room, status, schedule };
+  }
+
+  private statusAt(slots: Slot[], now: number): RoomStatus {
+    if (now < OPEN_MIN || now >= CLOSE_MIN) return { state: 'CLOSED' };
+
+    const current = slots.find((s) => s.start <= now && s.end > now);
+    if (current) {
+      // Back-to-back slots count as one, so "until" is when the room is really free again.
+      let until = current.end;
+      for (const s of slots) if (s.start <= until && s.end > until) until = s.end;
+      const state = current.kind === 'BLOCKED' ? 'BLOCKED' : 'IN_USE';
+      return { state, until: fromMin(Math.min(until, CLOSE_MIN)), label: current.label };
+    }
+
+    const next = slots.find((s) => s.start > now);
+    return { state: 'FREE', until: fromMin(next ? next.start : CLOSE_MIN) };
   }
 
   // 400 for a slot that cannot be booked at all.
