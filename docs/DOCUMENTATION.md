@@ -389,7 +389,7 @@ Web pages (EJS) are served at `/` (rooms now), `/kalender` (calendar), `/ruangan
 | One RxJS `Subject` in `EventsService`, events emitted after the transaction commits | Every open connection subscribes to the same stream. Emitting after commit (like the emails) means a page never reloads for a change that was rolled back |
 | Events carry ids and dates only | `/events` is public. A page that receives an event reloads its data through the normal API, where the guards decide what it may see |
 | Category rule stored on the room as a list, empty = everyone | Adding the column changes nothing for existing rooms. The check reads the user's category from the database, so a token issued before a change cannot be used to get around it. Approval checks again because the rule may change while a request is waiting |
-| Placeholder photos copied by the seed | The photos go through the same folder and UUID file names as an admin upload, so they are served by the same endpoint and can be replaced from the room management page |
+| Room photos copied by the seed | The photos go through the same folder and UUID file names as an admin upload, so they are served by the same endpoint and can be replaced from the room management page |
 | Status history written in the same transaction as the status change | The status and its history can never disagree |
 | Two-step confirmation with `expectedIds` for blocks and deactivation | Safe from a wrong click, but the admin does not have to cancel bookings one by one. The second step is checked against the current data, so a request that arrived in between is never released silently |
 | `release-bookings.ts` shared by blocks and deactivation | Same rules, written once |
@@ -401,26 +401,26 @@ Web pages (EJS) are served at `/` (rooms now), `/kalender` (calendar), `/ruangan
 
 | Feature | Reason |
 | --- | --- |
-| Reminder email one day before (cron) | Limited time; emails at every status change already cover the main notifications |
 | Signing in on several devices at once | One refresh token per user keeps it simple; signing in on a new device ends the old session |
-| Real building, capacity and facility data | The seed uses estimates; the admin can change them on the room management page |
+| Real building and facility data | Room capacities and photos are real; buildings and facilities are still estimates. The admin can change them on the room management page |
 | Verifying NRP / NIP against official campus data | Only the format is checked. Real verification needs the campus SSO, which is not available to this project |
-| Google Calendar-style month and week views (FullCalendar) | Planned for v2 but left out to fit the time; the day view shows bookings and blocks |
 
-## 8. Room photo credits
+## 8. Room data and photo credits
 
-The seed uses placeholder photos, not photos of the real rooms. They come from [Unsplash](https://unsplash.com) and are free to use under the [Unsplash License](https://unsplash.com/license); credit is not required but is given here.
+Capacities are the rooms' real maximums. Where a room has a smaller comfortable size, that is noted below; the system uses the maximum as the limit for participants.
 
-| Room | Photo | Photographer |
-| --- | --- | --- |
-| Ruang Sidang 1.2.1 | [Conference table](https://unsplash.com/photos/oval-brown-wooden-conference-table-and-chairs-inside-conference-room-GWe0dlVD9e0) | Benjamin Child |
-| Ruang Sidang 2.1.1 | [Conference room](https://unsplash.com/photos/a-conference-room-with-a-desk-and-chairs-hXVqKaON_4s) | arifwdn |
-| Ruang Seminar S2 1 | [Classroom](https://unsplash.com/photos/an-empty-classroom-with-tables-and-chairs-0rPuGQ5Wu7A) | Allen Y |
-| Ruang Seminar S2 2 | [Lecture hall](https://unsplash.com/photos/rows-of-empty-seats-in-a-lecture-hall-jLxGNbkXJYw) | Flanker Lee |
-| Ruang Seminar S2 3 | [Lecture hall](https://unsplash.com/photos/empty-lecture-hall-with-rows-of-seats-I8PUo5Xk8DU) | Zsófia Hajnal |
-| Aula Estein | [Auditorium](https://unsplash.com/photos/a-large-auditorium-with-rows-of-empty-seats-npM3PULabPU) | Andreas Burau |
-| Aula Tesla | [Auditorium](https://unsplash.com/photos/an-empty-auditorium-with-rows-of-empty-chairs-tCFbHdEIUMU) | Declan Sun |
-| Ruang Rapat Dekanat | [Boardroom](https://unsplash.com/photos/photo-of-dining-table-and-chairs-inside-room-eHD8Y1Znfpk) | Nastuh Abootalebi |
+| Room | Capacity (max) | Comfortable | Photo |
+| --- | --- | --- | --- |
+| Ruang Sidang 1.2.1 | 24 | 24 | Real photo |
+| Ruang Sidang 2.1.1 | 25 | 20 | Real photo |
+| Ruang Seminar S2 1 (Lab advance, 2nd floor) | 20 | 20 | Real photo |
+| Ruang Seminar S2 2 | 10 | 10 | Real photo |
+| Ruang Seminar S2 3 | 10 | 10 | Real photo |
+| Aula Einstein | 100 | 80 | Real photo |
+| Aula Tesla | 200 | 150 | Real photo |
+| Ruang Rapat Dekanat | 20 (estimate) | – | Placeholder |
+
+The placeholder for Ruang Rapat Dekanat is [a boardroom photo](https://unsplash.com/photos/photo-of-dining-table-and-chairs-inside-room-eHD8Y1Znfpk) by Nastuh Abootalebi on [Unsplash](https://unsplash.com), free to use under the [Unsplash License](https://unsplash.com/license); credit is not required but is given here.
 
 ## 9. Tests
 

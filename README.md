@@ -4,7 +4,7 @@ A campus room booking website, built as the Framework Programming (PBKK) final p
 
 BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are free right now, check a calendar, or search for a free room that fits. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email. Every request keeps a status history, like a parcel tracker.
 
-- Full documentation (idea, 13 user stories, database schema, endpoints, design decisions, photo credits): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+- Full documentation (idea, 13 user stories, database schema, endpoints, design decisions, room data): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
 - Demo video: see [`youtube.link`](youtube.link)
 
 ## Features
@@ -29,7 +29,7 @@ What is new in v2:
 - **Room page** (`/ruangan/:id`) with photo, facilities, status now and the schedule for the next 7 days.
 - **Booking rules per category.** A room can be limited to some categories, e.g. Ruang Rapat Dekanat only for Dosen and Tendik. Others get 403, and search and suggestions hide rooms they may not book.
 - **Live updates (Server-Sent Events).** The home page, calendar, room page, admin dashboard and history update by themselves when something changes, without reloading the page.
-- **Placeholder room photos** added by the seed (free photos from Unsplash, credited in the documentation).
+- **Real room data**: real maximum capacities and photos of the real rooms, added by the seed (Ruang Rapat Dekanat still uses a credited placeholder photo).
 
 Key rules:
 
@@ -104,7 +104,7 @@ The seed creates:
 
 - 1 admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (category Tendik, NIP `198001012010011001`)
 - 1 sample borrower: `peminjam@bookaroom.test` / `peminjam123` (category Mahasiswa, NRP `5025221001`)
-- 8 rooms (Ruang Sidang 1.2.1, Ruang Sidang 2.1.1, Ruang Seminar S2 1–3, Aula Estein, Aula Tesla, Ruang Rapat Dekanat), each with a placeholder photo from `prisma/seed-photos/` copied into the upload folder. Ruang Rapat Dekanat is limited to Dosen and Tendik
+- 8 rooms (Ruang Sidang 1.2.1, Ruang Sidang 2.1.1, Ruang Seminar S2 1–3, Aula Einstein, Aula Tesla, Ruang Rapat Dekanat) with their real maximum capacity, each with a photo from `prisma/seed-photos/` copied into the upload folder. The photos are of the real rooms, except Ruang Rapat Dekanat (a placeholder). Ruang Rapat Dekanat is limited to Dosen and Tendik
 
 The seed is safe to run more than once; existing data is not duplicated. A photo is only added to a room that has none, so a photo uploaded by the admin is kept.
 
@@ -172,7 +172,7 @@ src/
   common/        ClockService, time, upload, pagination and transform helpers
 views/           EJS templates (partials, pages, emails)
 public/        frontend CSS and JavaScript
-prisma/        schema.prisma, migrations, seed.ts, seed-photos/ (placeholder room photos)
+prisma/        schema.prisma, migrations, seed.ts, seed-photos/ (room photos)
 test/          E2E tests and helpers
 docs/          Custom Project documentation
 ```

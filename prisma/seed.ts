@@ -6,8 +6,9 @@ import { matches, saveFile, uploadDir } from '../src/common/upload';
 
 const prisma = new PrismaClient();
 
-// Estimated data: replace building, capacity and facilities once the real data is known.
-// photo = placeholder from prisma/seed-photos (Unsplash License, credits in docs/DOCUMENTATION.md).
+// Capacity = the room's real maximum. Building and facilities are still estimates.
+// photo = file in prisma/seed-photos: real photos of the rooms, except Ruang Rapat Dekanat
+// (a placeholder under the Unsplash License, credited in docs/DOCUMENTATION.md).
 // allowedUserTypes = who may book it; left out = everyone.
 const rooms: {
   name: string;
@@ -17,13 +18,16 @@ const rooms: {
   photo: string;
   allowedUserTypes?: UserType[];
 }[] = [
-  { name: 'Ruang Sidang 1.2.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'], photo: 'sidang-121.jpg' },
-  { name: 'Ruang Sidang 2.1.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'], photo: 'sidang-211.jpg' },
-  { name: 'Ruang Seminar S2 1', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-1.jpg' },
-  { name: 'Ruang Seminar S2 2', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-2.jpg' },
-  { name: 'Ruang Seminar S2 3', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-3.jpg' },
-  { name: 'Aula Estein', building: 'Gedung A', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-estein.jpg' },
-  { name: 'Aula Tesla', building: 'Gedung B', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-tesla.jpg' },
+  { name: 'Ruang Sidang 1.2.1', building: 'Gedung A', capacity: 24, facilities: ['Proyektor', 'AC'], photo: 'sidang-121.jpeg' },
+  // Ruang Sidang 2.1.1: max 25, comfortable 20
+  { name: 'Ruang Sidang 2.1.1', building: 'Gedung A', capacity: 25, facilities: ['Proyektor', 'AC'], photo: 'sidang-211.jpeg' },
+  // Ruang Seminar S2 1 = Lab advance, 2nd floor
+  { name: 'Ruang Seminar S2 1', building: 'Gedung B', capacity: 20, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-1.jpeg' },
+  { name: 'Ruang Seminar S2 2', building: 'Gedung B', capacity: 10, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-2.jpeg' },
+  { name: 'Ruang Seminar S2 3', building: 'Gedung B', capacity: 10, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-3.jpeg' },
+  // Aula Einstein: max 100, comfortable 80. Aula Tesla: max 200, comfortable 150.
+  { name: 'Aula Einstein', building: 'Gedung A', capacity: 100, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-einstein.jpeg' },
+  { name: 'Aula Tesla', building: 'Gedung B', capacity: 200, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-tesla.jpeg' },
   {
     name: 'Ruang Rapat Dekanat', building: 'Gedung A', capacity: 20, facilities: ['Proyektor', 'AC'],
     photo: 'rapat-dekanat.jpg', allowedUserTypes: ['DOSEN', 'TENDIK'],
