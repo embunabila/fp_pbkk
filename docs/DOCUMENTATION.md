@@ -204,7 +204,47 @@ As anyone with a page open, I see changes as they happen, without reloading.
 | Real-time | Server-Sent Events with NestJS `@Sse`: `GET /events` |
 | E2E tests | 12 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
 
-## 3. Database schema
+## 3. Architecture and database schema
+
+### Architecture
+
+BookARoom is one NestJS application that also renders the EJS pages. The browser loads its data from the JSON API, so every access check happens in the API. Every request passes the guards and validation first; all features ask one `AvailabilityService` whether a room is free; emails and live events are sent only after the database transaction has committed.
+
+```mermaid
+flowchart TB
+    subgraph Browser["Browser: EJS pages + public/js"]
+        UI["Pages and api.js<br/>access token in memory"]
+        ES["EventSource on /events"]
+    end
+    subgraph Nest["NestJS application"]
+        G["Guards and validation<br/>JwtAuthGuard 401, RolesGuard 403, ValidationPipe 400"]
+        subgraph Modules["Feature modules"]
+            AUTH["auth"]
+            ROOMS["rooms"]
+            BOOK["bookings"]
+            BLOCKS["blocks"]
+        end
+        AV["AvailabilityService<br/>is the room free?"]
+        CLOCK["ClockService<br/>Asia/Jakarta time"]
+        EV["EventsService<br/>RxJS Subject"]
+        MAIL["MailService<br/>EJS email templates"]
+    end
+    DB[("PostgreSQL<br/>5 tables")]
+    MT["Mailtrap (SMTP)"]
+
+    UI -- "HTTP + JSON, refresh token cookie" --> G
+    G --> Modules
+    Modules --> AV
+    AV --> CLOCK
+    Modules -- "Prisma: transactions + SELECT FOR UPDATE" --> DB
+    AV --> DB
+    Modules -- "after commit" --> EV
+    Modules -- "after commit" --> MAIL
+    EV -- "SSE change events" --> ES
+    MAIL --> MT
+```
+
+### Database schema
 
 PostgreSQL with Prisma. There are five tables. A user has many bookings, a room has many bookings, and the admin who processed a request is stored in `bookings.reviewed_by`. v2 added `booking_events` (status history) and `room_blocks`.
 
