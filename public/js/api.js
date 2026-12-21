@@ -188,6 +188,14 @@ const UI = (() => {
   };
   const userTypeLabel = (type) => USER_TYPE_LABEL[type] ?? type;
 
+  // Room category rule. Empty list = everyone; admins are never limited (same rule as the server).
+  const roomLimit = (room) =>
+    room.allowedUserTypes?.length
+      ? `<span class="room-limit">Khusus ${esc(room.allowedUserTypes.map(userTypeLabel).join(', '))}</span>`
+      : '';
+  const canBook = (room, user) =>
+    !user || user.role === 'ADMIN' || !room.allowedUserTypes?.length || room.allowedUserTypes.includes(user.userType);
+
   // Room status now (GET /rooms/status-now, /rooms/:id/schedule) -> badge.
   const hhmm = (t) => t.replace(':', '.');
   const ROOM_STATE = {
@@ -264,6 +272,6 @@ const UI = (() => {
 
   return {
     esc, todayJakarta, hasStarted, hasEnded, shiftDate, formatDate, formatDateShort, stepper,
-    statusBadge, roomState, userTypeLabel, toast, showError, hideError, busy,
+    statusBadge, roomState, userTypeLabel, roomLimit, canBook, toast, showError, hideError, busy,
   };
 })();

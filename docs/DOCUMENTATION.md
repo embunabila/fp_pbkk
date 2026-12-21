@@ -39,11 +39,11 @@ The solution:
 | Create / update / delete rooms | 401 | 403 | ✓ |
 | Block, deactivate or activate a room | 401 | 403 | ✓ |
 
-Besides the role, every user has a **category**: Mahasiswa (student, NRP), Dosen (lecturer, NIP/NPP) or Tendik (staff, NIP/NPP). The category is personal data shown to the admin; it does not change access rights. Access is controlled only by the role.
+Besides the role, every user has a **category**: Mahasiswa (student, NRP), Dosen (lecturer, NIP/NPP) or Tendik (staff, NIP/NPP). The role decides what a user may do in the system. The category only matters for rooms that the admin has limited to some categories (US-12); admins are never limited.
 
 ## 2. Features (user stories)
 
-There are 11 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-11 added in v2. Every criterion below is covered by a test in `test/`.
+There are 12 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-12 added in v2. Every criterion below is covered by a test in `test/`.
 
 ### US-1. Registration and login (everyone)
 
@@ -165,6 +165,17 @@ As anyone, I open the website and see right away which rooms are free now, and I
 - The room page (`/ruangan/:id`) shows the photo, facilities, status now and a schedule for the next 7 days (approved bookings and blocks). It has a button that opens the booking form with the room filled in. Room names in the search results link to it.
 - Only the activity and organization of a booking are shown; the borrower's name, email and phone are never sent.
 
+### US-12. Booking rules per category (admin, borrower)
+
+As an admin, I can limit a room to some user categories, for example Ruang Rapat Dekanat only for Dosen and Tendik.
+
+- In room management the admin ticks who may book the room. Nothing ticked means every category (the default, so existing rooms are unchanged). Unknown categories return 400.
+- Submitting a booking for a room the user's category may not book returns **403** "Ruangan ini khusus Dosen dan Tendik". The category is read from the database, not from the token.
+- Approval checks the rule again, because the admin may have changed it after the request was submitted: **409** "Pemohon (Mahasiswa) tidak termasuk kategori yang diizinkan: Dosen".
+- Admins are never limited.
+- Suggestions on a clash (US-4) only offer rooms the applicant may book. The room search (US-10) accepts `userType`; the page sends it for a signed-in borrower.
+- Room cards, the room page, the search results and the booking form show a "Khusus Dosen, Tendik" label. The booking form disables rooms the user may not pick, and the room page hides the booking button for them.
+
 ### Technical requirements
 
 | Requirement | Implementation |
@@ -172,9 +183,9 @@ As anyone, I open the website and see right away which rooms are free now, and I
 | CRUD RESTful API | Rooms: `POST/GET/PATCH/DELETE /rooms`. Bookings: create, read, status updates (approve/reject/cancel). Room blocks: create, list, delete |
 | Email | Nodemailer + Mailtrap, HTML templates rendered with EJS plus a plain-text version: new request, approved, rejected, cancelled, room unavailable (blocked or deactivated) |
 | File upload | Room photos (JPG/PNG) and request letters (PDF), stored locally, up to 2 MB, checked by magic bytes |
-| Authentication & authorization | JWT access + refresh token, `JwtAuthGuard` (401), `RolesGuard` (403), ownership check in the service (403) |
+| Authentication & authorization | JWT access + refresh token, `JwtAuthGuard` (401), `RolesGuard` (403), ownership check in the service (403), per-room category rule (403) |
 | Search & filtering | `/rooms` (name, building, capacity, facility), `/rooms/available` (free rooms by time, participants, facilities, building), admin `/bookings` (activity/organization, status, room, dates), `/bookings/me` (status), lists paginated |
-| E2E tests | 10 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
+| E2E tests | 11 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
 
 ## 3. Database schema
 
@@ -209,6 +220,7 @@ erDiagram
         string building
         int capacity
         string_array facilities
+        enum_array allowed_user_types "empty = everyone"
         string photo_path "nullable"
         boolean is_active
         timestamp created_at
@@ -293,12 +305,12 @@ Every list accepts `?page=` (default 1) and `?limit=` (default 10, max 50) and r
 | POST | `/auth/logout` | Signed in | 200, 401 |
 | GET | `/auth/me` | Signed in | 200, 401 |
 | GET | `/rooms?search=&building=&minCapacity=&facility=&includeInactive=&page=&limit=` | Public | 200, 400 |
-| GET | `/rooms/available?date=&startTime=&endTime=&participants=&facilities=&building=` | Public | 200, 400 |
+| GET | `/rooms/available?date=&startTime=&endTime=&participants=&facilities=&building=&userType=` | Public | 200, 400 |
 | GET | `/rooms/status-now?building=` | Public | 200 |
 | GET | `/rooms/:id` | Public | 200, 400, 404 |
 | GET | `/rooms/:id/schedule?days=` (1–14, default 7) | Public | 200, 400, 404 |
-| POST | `/rooms` (multipart, field `photo`) | Admin | 201, 400, 401, 403, 413 |
-| PATCH | `/rooms/:id` (multipart, `photo` optional) | Admin | 200, 400, 403, 404, 413 |
+| POST | `/rooms` (multipart, field `photo`, `allowedUserTypes` e.g. `DOSEN,TENDIK`) | Admin | 201, 400, 401, 403, 413 |
+| PATCH | `/rooms/:id` (multipart, `photo` optional, `allowedUserTypes` `""` = everyone) | Admin | 200, 400, 403, 404, 413 |
 | DELETE | `/rooms/:id` | Admin | 200, 403, 404, 409 |
 | POST | `/rooms/:id/deactivate` (body `reason`, `confirm`, `expectedIds`) | Admin | 200, 400, 401, 403, 404, 409 (+ `affected`) |
 | POST | `/rooms/:id/activate` | Admin | 200, 403, 404 |
@@ -307,12 +319,12 @@ Every list accepts `?page=` (default 1) and `?limit=` (default 10, max 50) and r
 | DELETE | `/room-blocks/:id` | Admin | 200, 403, 404 |
 | GET | `/uploads/rooms/:file` | Public | 200, 404 |
 | GET | `/calendar?date=&building=` | Public (APPROVED bookings and blocks) | 200, 400 |
-| POST | `/bookings` (multipart, field `letter`) | Signed in | 201, 400, 401, 404, 409 (+ `alternatives`), 413 |
+| POST | `/bookings` (multipart, field `letter`) | Signed in | 201, 400, 401, 403 (category rule), 404, 409 (+ `alternatives`), 413 |
 | GET | `/bookings/me?status=&page=&limit=` | Signed in | 200, 400 |
 | GET | `/bookings?search=&status=&roomId=&from=&to=&page=&limit=` | Admin | 200, 403 |
 | GET | `/bookings/:id` (includes `events`) | Owner / admin | 200, 403, 404 |
 | GET | `/bookings/:id/letter` | Owner / admin | 200, 403, 404 |
-| PATCH | `/bookings/:id/approve` | Admin | 200, 400, 403, 404, 409 |
+| PATCH | `/bookings/:id/approve` | Admin | 200, 400, 403, 404, 409 (clash or category rule) |
 | PATCH | `/bookings/:id/reject` (body `reason`) | Admin | 200, 400, 403, 404 |
 | PATCH | `/bookings/:id/cancel` (body `reason`) | Owner / admin | 200, 400, 403, 404 |
 | GET | `/admin/stats` | Admin | 200, 403 |
@@ -355,6 +367,7 @@ Web pages (EJS) are served at `/` (rooms now), `/kalender` (calendar), `/ruangan
 | `busySlots` loads all busy slots for many rooms in 2 queries | Searching 8 rooms costs 2 queries instead of 16 (no N+1 problem) |
 | `ClockService` provides "now" | Time is injected through NestJS dependency injection, so a test can replace it with a fixed time. `test/room-status.e2e-spec.ts` uses a `FakeClock` so "free until 13:00" or "closed" does not depend on when the tests run |
 | Room status computed, not stored | The status is derived from approved bookings and blocks at request time, so it can never be out of date. All rooms cost 3 queries in total |
+| Category rule stored on the room as a list, empty = everyone | Adding the column changes nothing for existing rooms. The check reads the user's category from the database, so a token issued before a change cannot be used to get around it. Approval checks again because the rule may change while a request is waiting |
 | Placeholder photos copied by the seed | The photos go through the same folder and UUID file names as an admin upload, so they are served by the same endpoint and can be replaced from the room management page |
 | Status history written in the same transaction as the status change | The status and its history can never disagree |
 | Two-step confirmation with `expectedIds` for blocks and deactivation | Safe from a wrong click, but the admin does not have to cancel bookings one by one. The second step is checked against the current data, so a request that arrived in between is never released silently |
@@ -372,7 +385,6 @@ Web pages (EJS) are served at `/` (rooms now), `/kalender` (calendar), `/ruangan
 | Real building, capacity and facility data | The seed uses estimates; the admin can change them on the room management page |
 | Verifying NRP / NIP against official campus data | Only the format is checked. Real verification needs the campus SSO, which is not available to this project |
 | Google Calendar-style month and week views (FullCalendar) | Planned for v2 but left out to fit the time; the day view shows bookings and blocks |
-| Booking rules per category (e.g. a room only for lecturers) | Optional idea, not built |
 
 ## 8. Room photo credits
 
@@ -399,6 +411,7 @@ The seed uses placeholder photos, not photos of the real rooms. They come from [
 | `test/booking-flow.e2e-spec.ts` | Approval (including two simultaneous approvals), rejection, cancellation with a reason, status history, admin list, statistics, and the full flow register → login → submit + PDF → approve → shown on the calendar |
 | `test/blocks.e2e-spec.ts` | Room blocks: two-step confirmation, stale `expectedIds`, effect on submitting and approving, calendar, RBAC, validation, list and delete |
 | `test/availability.e2e-spec.ts` | Free-room search: capacity, facilities, building, approved bookings, blocks, sort order, `pendingCount`, validation |
+| `test/room-access.e2e-spec.ts` | Category rules: 403 for a category that is not allowed, allowed category, admin and open rooms, approval after the rule changed (409), suggestions and search filtered by category, admin sets and clears the rule, 400 for an unknown category |
 | `test/room-status.e2e-spec.ts` | Room status now (free until, in use with back-to-back bookings, blocked, pending ignored, closed, inactive hidden, building filter) and the 7-day room schedule (no personal data, `days`, 400, 404), with a fixed clock |
 | `test/mail.e2e-spec.ts` | Rendered emails (recipient, subject, Indonesian date, link, reason, plain text), HTML escaping, sending without SMTP |
 | `test/pages.e2e-spec.ts` | All EJS pages (including `/kalender` and `/ruangan/:id`) and static files |

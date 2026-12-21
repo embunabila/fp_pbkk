@@ -1,4 +1,5 @@
 (async () => {
+  const user = await Api.init();
   const form = document.getElementById('search-form');
   const results = document.getElementById('results');
   const facilityList = document.getElementById('facility-list');
@@ -34,6 +35,8 @@
     const checked = [...form.querySelectorAll('input[name="facilities"]:checked')].map((c) => c.value);
     if (checked.length) q.set('facilities', checked.join(','));
     if (form.building.value) q.set('building', form.building.value);
+    // A borrower only sees rooms their category may book; admins see everything.
+    if (user && user.role !== 'ADMIN') q.set('userType', user.userType);
 
     const button = form.querySelector('button[type="submit"]');
     UI.busy(button, true);
@@ -66,7 +69,7 @@
         : '';
       return `
         <article class="room-result">
-          <header><a href="/ruangan/${UI.esc(r.id)}"><strong>${UI.esc(r.name)}</strong></a> · ${UI.esc(r.building)}</header>
+          <header><a href="/ruangan/${UI.esc(r.id)}"><strong>${UI.esc(r.name)}</strong></a> · ${UI.esc(r.building)} ${UI.roomLimit(r)}</header>
           <p>Kapasitas ${r.capacity} orang (sisa ${r.spareSeats} kursi)
             ${r.facilities.length ? `<br><small>${r.facilities.map(UI.esc).join(', ')}</small>` : ''}</p>
           ${pending}

@@ -35,7 +35,7 @@
           <td><strong>${UI.esc(r.name)}</strong></td>
           <td>${UI.esc(r.building)}</td>
           <td>${r.capacity}</td>
-          <td>${UI.esc(r.facilities.join(', ') || '–')}</td>
+          <td>${UI.esc(r.facilities.join(', ') || '–')} ${UI.roomLimit(r)}</td>
           <td>${r.isActive ? '<span class="badge badge-approved">Aktif</span>' : '<span class="badge badge-cancelled">Nonaktif</span>'}</td>
           <td class="actions">
             <button type="button" class="secondary outline small" data-edit="${UI.esc(r.id)}">Ubah</button>
@@ -58,6 +58,9 @@
       form.building.value = room.building;
       form.capacity.value = room.capacity;
       form.facilities.value = room.facilities.join(', ');
+      form.querySelectorAll('[name="allowedUserTypes"]').forEach((c) => {
+        c.checked = room.allowedUserTypes.includes(c.value);
+      });
     }
     dialog.showModal();
   }
@@ -67,6 +70,8 @@
     UI.hideError();
 
     const data = new FormData(form);
+    // Checkboxes become one "DOSEN,TENDIK" field; "" means everyone (so unticking all clears the rule).
+    data.set('allowedUserTypes', data.getAll('allowedUserTypes').join(','));
     // An empty file input is still sent as an empty file; drop it.
     const photo = data.get('photo');
     if (!(photo instanceof File) || photo.size === 0) data.delete('photo');

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type UserType } from '@prisma/client';
 import { ClockService } from '../common/clock.service';
 import { addDays, fromDbDate, fromMin, toDbDate, toMin } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
@@ -41,6 +41,8 @@ export interface RoomSearch {
   building?: string;
   excludeRoomId?: string;
   preferBuilding?: string;
+  // Only rooms this category may book (rooms with no rule are open to everyone).
+  userType?: UserType;
 }
 
 const OPEN_MIN = 7 * 60;
@@ -146,8 +148,11 @@ export class AvailabilityService {
         capacity: { gte: q.participants },
         ...(q.building ? { building: { equals: q.building, mode: 'insensitive' } } : {}),
         ...(q.excludeRoomId ? { id: { not: q.excludeRoomId } } : {}),
+        ...(q.userType
+          ? { OR: [{ allowedUserTypes: { isEmpty: true } }, { allowedUserTypes: { has: q.userType } }] }
+          : {}),
       },
-      select: { id: true, name: true, building: true, capacity: true, facilities: true },
+      select: { id: true, name: true, building: true, capacity: true, facilities: true, allowedUserTypes: true },
     });
 
     // Facility names are compared without letter case.
@@ -216,7 +221,9 @@ export class AvailabilityService {
   async statusNow(building?: string) {
     const rooms = await this.prisma.room.findMany({
       where: { isActive: true, ...(building ? { building: { equals: building, mode: 'insensitive' } } : {}) },
-      select: { id: true, name: true, building: true, capacity: true, facilities: true, photoPath: true },
+      select: {
+        id: true, name: true, building: true, capacity: true, facilities: true, photoPath: true, allowedUserTypes: true,
+      },
       orderBy: [{ building: 'asc' }, { name: 'asc' }],
     });
     const now = this.clock.now();
@@ -228,7 +235,10 @@ export class AvailabilityService {
   async schedule(roomId: string, days: number) {
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
-      select: { id: true, name: true, building: true, capacity: true, facilities: true, photoPath: true, isActive: true },
+      select: {
+        id: true, name: true, building: true, capacity: true, facilities: true, photoPath: true,
+        allowedUserTypes: true, isActive: true,
+      },
     });
     if (!room) throw new NotFoundException('Ruangan tidak ditemukan');
 

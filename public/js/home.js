@@ -1,4 +1,5 @@
-(() => {
+(async () => {
+  await Api.init(); // fills the nav for a signed-in user
   const grid = document.getElementById('rooms');
   const buildingSelect = document.getElementById('f-building');
   const onlyFree = document.getElementById('f-free');
@@ -40,6 +41,7 @@
           ${UI.roomState(r.status)}
           <strong>${UI.esc(r.name)}</strong>
           <small class="muted">${UI.esc(r.building)} · ${r.capacity} orang</small>
+          ${UI.roomLimit(r)}
         </div>
       </a>`).join('');
   }

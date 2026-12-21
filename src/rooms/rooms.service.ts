@@ -14,6 +14,8 @@ import { DeactivateRoomDto } from './dto/deactivate-room.dto';
 import { RoomQueryDto } from './dto/room-query.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
 
+const unique = <T>(list: T[]) => [...new Set(list)];
+
 @Injectable()
 export class RoomsService {
   constructor(
@@ -53,7 +55,12 @@ export class RoomsService {
   async create(dto: CreateRoomDto, file?: Express.Multer.File) {
     const photoPath = await this.savePhoto(file);
     return this.prisma.room.create({
-      data: { ...dto, facilities: dto.facilities ?? [], photoPath },
+      data: {
+        ...dto,
+        facilities: dto.facilities ?? [],
+        allowedUserTypes: unique(dto.allowedUserTypes ?? []),
+        photoPath,
+      },
     });
   }
 
@@ -63,7 +70,11 @@ export class RoomsService {
 
     const updated = await this.prisma.room.update({
       where: { id },
-      data: { ...dto, ...(photoPath ? { photoPath } : {}) },
+      data: {
+        ...dto,
+        ...(dto.allowedUserTypes ? { allowedUserTypes: unique(dto.allowedUserTypes) } : {}),
+        ...(photoPath ? { photoPath } : {}),
+      },
     });
     // Remove the old photo only after the new one is saved.
     if (photoPath && room.photoPath) await this.removePhoto(room.photoPath);

@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type UserType } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -8,7 +8,15 @@ const prisma = new PrismaClient();
 
 // Estimated data: replace building, capacity and facilities once the real data is known.
 // photo = placeholder from prisma/seed-photos (Unsplash License, credits in docs/DOCUMENTATION.md).
-const rooms = [
+// allowedUserTypes = who may book it; left out = everyone.
+const rooms: {
+  name: string;
+  building: string;
+  capacity: number;
+  facilities: string[];
+  photo: string;
+  allowedUserTypes?: UserType[];
+}[] = [
   { name: 'Ruang Sidang 1.2.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'], photo: 'sidang-121.jpg' },
   { name: 'Ruang Sidang 2.1.1', building: 'Gedung A', capacity: 30, facilities: ['Proyektor', 'AC'], photo: 'sidang-211.jpg' },
   { name: 'Ruang Seminar S2 1', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-1.jpg' },
@@ -16,7 +24,10 @@ const rooms = [
   { name: 'Ruang Seminar S2 3', building: 'Gedung B', capacity: 40, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'seminar-3.jpg' },
   { name: 'Aula Estein', building: 'Gedung A', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-estein.jpg' },
   { name: 'Aula Tesla', building: 'Gedung B', capacity: 150, facilities: ['Proyektor', 'AC', 'Sound'], photo: 'aula-tesla.jpg' },
-  { name: 'Ruang Rapat Dekanat', building: 'Gedung A', capacity: 20, facilities: ['Proyektor', 'AC'], photo: 'rapat-dekanat.jpg' },
+  {
+    name: 'Ruang Rapat Dekanat', building: 'Gedung A', capacity: 20, facilities: ['Proyektor', 'AC'],
+    photo: 'rapat-dekanat.jpg', allowedUserTypes: ['DOSEN', 'TENDIK'],
+  },
 ];
 
 // Copies a placeholder photo into the upload folder, the same way an admin upload is saved.

@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsDateString, IsInt, IsOptional, IsString, Matches, Min } from 'class-validator';
+import { IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, Matches, Min } from 'class-validator';
+import { USER_TYPES, type UserTypeValue } from '../../auth/dto/register.dto';
 import { DATE_RE, TIME_RE } from '../../bookings/dto/create-booking.dto';
 import { toStringArray } from '../../common/transforms';
 
@@ -29,4 +30,9 @@ export class AvailableRoomsQueryDto {
   @IsOptional()
   @IsString()
   building?: string;
+
+  // Sent by the search page for a signed-in borrower: hides rooms their category may not book.
+  @IsOptional()
+  @IsIn(USER_TYPES)
+  userType?: UserTypeValue;
 }

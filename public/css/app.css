@@ -456,3 +456,18 @@ dialog footer button {
 .item-blocked {
   color: var(--pico-muted-color);
 }
+
+/* "Khusus Dosen, Tendik" label for rooms with a category rule */
+.room-limit {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #e5edf8;
+  color: #1d4f91;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.room-card-body .room-limit {
+  align-self: flex-start;
+}

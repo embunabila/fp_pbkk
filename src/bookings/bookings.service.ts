@@ -2,7 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, StreamableFile,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { BookingStatus } from '@prisma/client';
+import type { BookingStatus, Role, UserType } from '@prisma/client';
 import { createReadStream, promises as fs } from 'fs';
 import * as path from 'path';
 import type { AuthUser } from '../auth/types';
@@ -11,6 +11,7 @@ import { fromDbDate, hasStarted, toDbDate } from '../common/time';
 import { matches, saveFile, uploadDir } from '../common/upload';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { allowedLabel, canBook, userTypeLabel } from '../rooms/room-access';
 import { BOOKING_INCLUDE, type BookingWithRelations } from './booking.types';
 import { AdminBookingsQueryDto, CalendarQueryDto, MyBookingsQueryDto } from './dto/booking-query.dto';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
@@ -62,6 +63,15 @@ export class BookingsService {
     const room = await this.prisma.room.findUnique({ where: { id: dto.roomId } });
     if (!room || !room.isActive) throw new NotFoundException('Ruangan tidak ditemukan atau nonaktif');
 
+    // Category rule: checked against the user's category stored in the database, not the token.
+    const applicant = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { role: true, userType: true },
+    });
+    if (!canBook(room.allowedUserTypes, applicant)) {
+      throw new ForbiddenException(`Ruangan ini khusus ${allowedLabel(room.allowedUserTypes)}`);
+    }
+
     this.validateSchedule(dto, room.capacity);
 
     const slot = await this.availability.isFree(this.prisma, dto.roomId, dto.date, dto.startTime, dto.endTime);
@@ -70,7 +80,7 @@ export class BookingsService {
       throw new ConflictException({
         message: this.unavailable(slot, 'Jadwal bentrok dengan booking yang sudah disetujui').message,
         reason: slot.reason,
-        alternatives: await this.alternatives(dto, room.building),
+        alternatives: await this.alternatives(dto, room.building, applicant),
       });
     }
     // Overlapping PENDING requests only produce a warning.
@@ -184,6 +194,15 @@ export class BookingsService {
       }
       const slot = await this.availability.isFree(tx, b.roomId, date, b.startTime, b.endTime, b.id);
       if (!slot.free) throw this.unavailable(slot, 'Jadwal sudah terisi booking lain yang disetujui');
+
+      // The room's category rule may have changed after the request was submitted.
+      const room = await tx.room.findUniqueOrThrow({ where: { id: b.roomId }, select: { allowedUserTypes: true } });
+      const applicant = await tx.user.findUniqueOrThrow({ where: { id: b.userId }, select: { role: true, userType: true } });
+      if (!canBook(room.allowedUserTypes, applicant)) {
+        throw new ConflictException(
+          `Pemohon (${userTypeLabel(applicant.userType)}) tidak termasuk kategori yang diizinkan: ${allowedLabel(room.allowedUserTypes)}`,
+        );
+      }
 
       // Status and history change together, inside the same transaction.
       await tx.bookingEvent.create({ data: { bookingId: id, type: 'APPROVED', actorId: admin.id } });
@@ -312,7 +331,8 @@ export class BookingsService {
     return b;
   }
 
-  private async alternatives(dto: CreateBookingDto, building: string) {
+  // Only rooms the applicant may book are suggested.
+  private async alternatives(dto: CreateBookingDto, building: string, applicant: { role: Role; userType: UserType }) {
     const rooms = await this.availability.availableRooms({
       date: dto.date,
       startTime: dto.startTime,
@@ -320,6 +340,7 @@ export class BookingsService {
       participants: dto.participants,
       excludeRoomId: dto.roomId,
       preferBuilding: building,
+      userType: applicant.role === 'ADMIN' ? undefined : applicant.userType,
     });
     return {
       rooms: rooms.slice(0, 3).map((r) => ({ id: r.id, name: r.name, building: r.building, capacity: r.capacity })),

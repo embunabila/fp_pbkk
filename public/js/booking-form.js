@@ -11,7 +11,14 @@
 
   try {
     rooms = (await Api.request('/rooms?limit=50', { auth: false })).data;
-    rooms.forEach((r) => form.roomId.add(new Option(`${r.name} · ${r.building}`, r.id)));
+    // Rooms limited to other categories are shown but cannot be picked (the server checks again).
+    rooms.forEach((r) => {
+      const allowed = UI.canBook(r, user);
+      const limit = r.allowedUserTypes.length ? ` · khusus ${r.allowedUserTypes.map(UI.userTypeLabel).join(', ')}` : '';
+      const option = new Option(`${r.name} · ${r.building}${limit}`, r.id);
+      option.disabled = !allowed;
+      form.roomId.add(option);
+    });
   } catch (err) {
     UI.showError(`Gagal memuat daftar ruangan: ${err.message}`);
   }

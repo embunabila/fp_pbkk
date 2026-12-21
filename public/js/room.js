@@ -1,4 +1,5 @@
 (async () => {
+  const user = await Api.init();
   const roomBox = document.getElementById('room');
   const scheduleBox = document.getElementById('schedule');
   const id = location.pathname.split('/').pop();
@@ -26,7 +27,12 @@
         <p>${UI.roomState(status)}</p>
         <p>${UI.esc(room.building)} · kapasitas ${room.capacity} orang</p>
         ${room.facilities.length ? `<p>Fasilitas: ${room.facilities.map(UI.esc).join(', ')}</p>` : ''}
-        ${room.isActive ? `<a href="/pengajuan/baru?roomId=${UI.esc(room.id)}" role="button">Ajukan peminjaman</a>` : ''}
+        ${UI.roomLimit(room) ? `<p>${UI.roomLimit(room)}</p>` : ''}
+        ${!room.isActive
+          ? ''
+          : UI.canBook(room, user)
+            ? `<a href="/pengajuan/baru?roomId=${UI.esc(room.id)}" role="button">Ajukan peminjaman</a>`
+            : `<p class="muted">Kategorimu (${UI.esc(UI.userTypeLabel(user.userType))}) tidak bisa meminjam ruangan ini.</p>`}
       </div>
     </article>`;
 

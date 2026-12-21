@@ -47,6 +47,12 @@
         <input type="text" name="facilities" placeholder="Proyektor, AC, Sound">
         <small>Pisahkan dengan koma.</small>
       </label>
+      <fieldset>
+        <legend>Boleh dipinjam oleh <small>(tidak dicentang semua = semua kategori)</small></legend>
+        <label><input type="checkbox" name="allowedUserTypes" value="MAHASISWA"> Mahasiswa</label>
+        <label><input type="checkbox" name="allowedUserTypes" value="DOSEN"> Dosen</label>
+        <label><input type="checkbox" name="allowedUserTypes" value="TENDIK"> Tendik</label>
+      </fieldset>
       <label>Foto <small>(opsional, JPG/PNG maksimal 2 MB)</small>
         <input type="file" name="photo" accept="image/jpeg,image/png">
       </label>
