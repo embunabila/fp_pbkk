@@ -40,11 +40,11 @@ describe('Room blocks (e2e)', () => {
   const postBlock = (body: object, token = adminToken, room = roomId) =>
     request(app.getHttpServer()).post(`/rooms/${room}/blocks`).set('Authorization', `Bearer ${token}`).send(body);
 
-  const addBooking = (status: 'PENDING' | 'APPROVED', startTime: string, endTime: string) =>
+  const addBooking = (status: 'PENDING' | 'APPROVED', startTime: string, endTime: string, date = tomorrow) =>
     prisma.booking.create({
       data: {
         userId: budiId, roomId, activity: 'Rapat Kerja', organization: 'HMTC', participants: 10,
-        date: toDbDate(tomorrow), startTime, endTime, letterPath: 'x.pdf', status,
+        date: toDbDate(date), startTime, endTime, letterPath: 'x.pdf', status,
       },
     });
 
@@ -109,6 +109,34 @@ describe('Room blocks (e2e)', () => {
       expect(events.every((e) => e.actorId === adminId && e.note === 'Ruangan diblokir: Renovasi')).toBe(true);
       expect(mailMock.sendRoomUnavailable).toHaveBeenCalledTimes(2);
       expect(mailMock.sendRoomUnavailable).toHaveBeenCalledWith(expect.anything(), 'BLOCKED');
+    });
+
+    it('blokir yang mulai kemarin tidak mengubah booking kemarin, hanya yang belum mulai', async () => {
+      const yesterday = addDaysJakarta(-1);
+      const past = await addBooking('APPROVED', '09:00', '11:00', yesterday);
+      const upcoming = await addBooking('APPROVED', '09:00', '11:00');
+      const body = { dateFrom: yesterday, dateTo: tomorrow, allDay: true, reason: 'Renovasi' };
+
+      const first = await postBlock(body).expect(409);
+      expect(first.body.affected.map((b: { id: string }) => b.id)).toEqual([upcoming.id]);
+
+      const res = await postBlock({ ...body, confirm: true, expectedIds: [upcoming.id] }).expect(201);
+
+      expect(res.body).toMatchObject({ cancelled: 1, rejected: 0 });
+      expect(await statusOf(past.id)).toBe('APPROVED');
+      expect(await statusOf(upcoming.id)).toBe('CANCELLED');
+      expect(await prisma.bookingEvent.count({ where: { bookingId: past.id } })).toBe(0);
+      expect(mailMock.sendRoomUnavailable).toHaveBeenCalledTimes(1);
+    });
+
+    it('hanya ada booking yang sudah lewat di rentang blokir: langsung 201 tanpa konfirmasi', async () => {
+      const yesterday = addDaysJakarta(-1);
+      const past = await addBooking('APPROVED', '09:00', '11:00', yesterday);
+
+      await postBlock({ dateFrom: yesterday, dateTo: tomorrow, allDay: true, reason: 'Renovasi' }).expect(201);
+
+      expect(await statusOf(past.id)).toBe('APPROVED');
+      expect(mailMock.sendRoomUnavailable).not.toHaveBeenCalled();
     });
 
     it('expectedIds tidak cocok karena ada pengajuan baru: 409 dengan daftar terbaru', async () => {

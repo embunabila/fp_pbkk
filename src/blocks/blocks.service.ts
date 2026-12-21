@@ -31,7 +31,10 @@ export class BlocksService {
       // Same lock as approve(), so a block and an approval for this room cannot race.
       await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE`;
 
-      // Requests that the block would hit: same room, date in range, overlapping hours.
+      // Requests that the block would hit: same room, date in range, overlapping hours,
+      // and not started yet. A block may start in the past (e.g. a renovation already going on),
+      // but a booking that already took place must never be cancelled. Same rule as deactivate.
+      const now = this.clock.now();
       const affected = await tx.booking.findMany({
         where: {
           roomId,
@@ -39,6 +42,10 @@ export class BlocksService {
           date: { gte: toDbDate(dto.dateFrom), lte: toDbDate(dto.dateTo) },
           startTime: { lt: end },
           endTime: { gt: start },
+          OR: [
+            { date: { gt: toDbDate(now.date) } },
+            { date: toDbDate(now.date), startTime: { gt: now.time } },
+          ],
         },
         orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
       });

@@ -124,7 +124,8 @@ As an admin, I search and filter all requests quickly.
 
 As an admin, I can mark a room as unavailable for a date range, for example for renovation or exams.
 
-- Fields: date range (max 31 days, not in the past), whole day or a time range within 07:00–21:00, and a required reason (max 200 characters).
+- Fields: date range (max 31 days, must not end in the past), whole day or a time range within 07:00–21:00, and a required reason (max 200 characters).
+- A block may start in the past (for example a renovation that is already going on), but only bookings that have not started yet are affected. A booking that already took place is never cancelled and its borrower gets no email.
 - **Step 1:** if PENDING or APPROVED bookings overlap the block, nothing is saved. The response is 409 with the list of affected bookings (`affected`).
 - **Step 2:** the admin confirms by sending the same data with `confirm: true` and `expectedIds` (the ids shown in step 1). In one transaction the block is saved, APPROVED bookings become CANCELLED and PENDING requests become REJECTED, with the reason "Ruangan diblokir: …" and a history event. Each borrower gets an email after the transaction commits.
 - If the affected list changed between the two steps (for example a new request came in), the server answers 409 again with the new list. The admin never cancels a booking they did not see.
