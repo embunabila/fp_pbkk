@@ -4,6 +4,7 @@ import type { AuthUser } from '../auth/types';
 import { affectedConflict, confirmedSame, notifyReleased, releaseBookings } from '../bookings/release-bookings';
 import { ClockService } from '../common/clock.service';
 import { fromDbDate, toDbDate } from '../common/time';
+import { EventsService } from '../events/events.service';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BlockQueryDto } from './dto/block-query.dto';
@@ -20,6 +21,7 @@ export class BlocksService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly clock: ClockService,
+    private readonly events: EventsService,
   ) {}
 
   async create(roomId: string, dto: CreateRoomBlockDto, admin: AuthUser) {
@@ -74,6 +76,7 @@ export class BlocksService {
     });
 
     await notifyReleased(this.prisma, this.mail, result.ids, 'BLOCKED');
+    this.events.emit({ action: 'blocked', roomId, date: dto.dateFrom, dateTo: dto.dateTo, schedule: true });
 
     return { block: this.toView(result.block), cancelled: result.cancelled, rejected: result.rejected };
   }
@@ -99,6 +102,9 @@ export class BlocksService {
     const block = await this.prisma.roomBlock.findUnique({ where: { id } });
     if (!block) throw new NotFoundException('Blokir tidak ditemukan');
     await this.prisma.roomBlock.delete({ where: { id } });
+    this.events.emit({
+      action: 'unblocked', roomId: block.roomId, date: fromDbDate(block.dateFrom), dateTo: fromDbDate(block.dateTo), schedule: true,
+    });
     return { message: 'Blokir dihapus' };
   }
 

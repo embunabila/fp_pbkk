@@ -43,7 +43,7 @@ Besides the role, every user has a **category**: Mahasiswa (student, NRP), Dosen
 
 ## 2. Features (user stories)
 
-There are 12 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-12 added in v2. Every criterion below is covered by a test in `test/`.
+There are 13 user stories: US-1 to US-7 from v1 (some extended in v2) and US-8 to US-13 added in v2. Every criterion below is covered by a test in `test/`.
 
 ### US-1. Registration and login (everyone)
 
@@ -176,6 +176,22 @@ As an admin, I can limit a room to some user categories, for example Ruang Rapat
 - Suggestions on a clash (US-4) only offer rooms the applicant may book. The room search (US-10) accepts `userType`; the page sends it for a signed-in borrower.
 - Room cards, the room page, the search results and the booking form show a "Khusus Dosen, Tendik" label. The booking form disables rooms the user may not pick, and the room page hides the booking button for them.
 
+### US-13. Live updates (everyone)
+
+As anyone with a page open, I see changes as they happen, without reloading.
+
+- The server pushes an event over **Server-Sent Events** (`GET /events`) after every change is saved: a request submitted, approved, rejected or cancelled, a block created or removed, a room created, changed, deactivated, activated or deleted.
+- The event holds only `{ action, roomId, date, dateTo, schedule }`. The stream is public, so it carries no names, emails or activity titles; each page fetches what it is allowed to see through the normal API.
+- `schedule: true` means the public schedule may have changed (approved bookings, blocks, rooms). A new or rejected request does not change it.
+- What updates by itself:
+  - Home page: room statuses.
+  - Calendar: only when the change touches the day on screen.
+  - Room page: only for that room.
+  - Admin dashboard: list and counts, with a notice "Ada pengajuan baru masuk." for a new request.
+  - Borrower history: statuses.
+- Several events that arrive together cause one reload. The browser reconnects by itself if the connection drops, and a ping every 25 seconds keeps it open.
+- The home page still refreshes every minute as well, because "free until 13.00" turns into "in use" by the clock alone, without any event.
+
 ### Technical requirements
 
 | Requirement | Implementation |
@@ -185,7 +201,8 @@ As an admin, I can limit a room to some user categories, for example Ruang Rapat
 | File upload | Room photos (JPG/PNG) and request letters (PDF), stored locally, up to 2 MB, checked by magic bytes |
 | Authentication & authorization | JWT access + refresh token, `JwtAuthGuard` (401), `RolesGuard` (403), ownership check in the service (403), per-room category rule (403) |
 | Search & filtering | `/rooms` (name, building, capacity, facility), `/rooms/available` (free rooms by time, participants, facilities, building), admin `/bookings` (activity/organization, status, room, dates), `/bookings/me` (status), lists paginated |
-| E2E tests | 11 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
+| Real-time | Server-Sent Events with NestJS `@Sse`: `GET /events` |
+| E2E tests | 12 files in `test/`, Jest + Supertest + `@nestjs/testing`, coverage above 70% |
 
 ## 3. Database schema
 
@@ -328,6 +345,7 @@ Every list accepts `?page=` (default 1) and `?limit=` (default 10, max 50) and r
 | PATCH | `/bookings/:id/reject` (body `reason`) | Admin | 200, 400, 403, 404 |
 | PATCH | `/bookings/:id/cancel` (body `reason`) | Owner / admin | 200, 400, 403, 404 |
 | GET | `/admin/stats` | Admin | 200, 403 |
+| GET | `/events` (Server-Sent Events, `text/event-stream`) | Public | 200 |
 
 `/rooms/available` and `/rooms/status-now` are declared before `/rooms/:id` in the controller; otherwise NestJS would treat them as an id and `ParseUUIDPipe` would answer 400.
 
@@ -367,6 +385,9 @@ Web pages (EJS) are served at `/` (rooms now), `/kalender` (calendar), `/ruangan
 | `busySlots` loads all busy slots for many rooms in 2 queries | Searching 8 rooms costs 2 queries instead of 16 (no N+1 problem) |
 | `ClockService` provides "now" | Time is injected through NestJS dependency injection, so a test can replace it with a fixed time. `test/room-status.e2e-spec.ts` uses a `FakeClock` so "free until 13:00" or "closed" does not depend on when the tests run |
 | Room status computed, not stored | The status is derived from approved bookings and blocks at request time, so it can never be out of date. All rooms cost 3 queries in total |
+| Server-Sent Events instead of WebSockets | Updates only go from the server to the browser, which is exactly what SSE does. It is plain HTTP, NestJS supports it with `@Sse`, the browser's `EventSource` reconnects by itself, and no extra library is needed |
+| One RxJS `Subject` in `EventsService`, events emitted after the transaction commits | Every open connection subscribes to the same stream. Emitting after commit (like the emails) means a page never reloads for a change that was rolled back |
+| Events carry ids and dates only | `/events` is public. A page that receives an event reloads its data through the normal API, where the guards decide what it may see |
 | Category rule stored on the room as a list, empty = everyone | Adding the column changes nothing for existing rooms. The check reads the user's category from the database, so a token issued before a change cannot be used to get around it. Approval checks again because the rule may change while a request is waiting |
 | Placeholder photos copied by the seed | The photos go through the same folder and UUID file names as an admin upload, so they are served by the same endpoint and can be replaced from the room management page |
 | Status history written in the same transaction as the status change | The status and its history can never disagree |
@@ -411,6 +432,7 @@ The seed uses placeholder photos, not photos of the real rooms. They come from [
 | `test/booking-flow.e2e-spec.ts` | Approval (including two simultaneous approvals), rejection, cancellation with a reason, status history, admin list, statistics, and the full flow register → login → submit + PDF → approve → shown on the calendar |
 | `test/blocks.e2e-spec.ts` | Room blocks: two-step confirmation, stale `expectedIds`, effect on submitting and approving, calendar, RBAC, validation, list and delete |
 | `test/availability.e2e-spec.ts` | Free-room search: capacity, facilities, building, approved bookings, blocks, sort order, `pendingCount`, validation |
+| `test/events.e2e-spec.ts` | Live updates: one event per change (submit, approve, reject, cancel, block, unblock, room changes) with the right `schedule` flag, no event for a failed request, no personal data, and a real HTTP connection to `GET /events` that receives the event as `text/event-stream` |
 | `test/room-access.e2e-spec.ts` | Category rules: 403 for a category that is not allowed, allowed category, admin and open rooms, approval after the rule changed (409), suggestions and search filtered by category, admin sets and clears the rule, 400 for an unknown category |
 | `test/room-status.e2e-spec.ts` | Room status now (free until, in use with back-to-back bookings, blocked, pending ignored, closed, inactive hidden, building filter) and the 7-day room schedule (no personal data, `days`, 400, 404), with a fixed clock |
 | `test/mail.e2e-spec.ts` | Rendered emails (recipient, subject, Indonesian date, link, reason, plain text), HTML escaping, sending without SMTP |

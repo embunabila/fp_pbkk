@@ -132,7 +132,26 @@ const Api = (() => {
     location.href = '/login';
   });
 
-  return { request, openFile, login, logout, init, requireUser, user: () => currentUser };
+  // Live updates over Server-Sent Events: one connection per page, shared by every listener.
+  // The browser reconnects by itself if the connection drops.
+  let source = null;
+  const listeners = [];
+  function onChange(fn) {
+    listeners.push(fn);
+    if (source || !('EventSource' in window)) return;
+    source = new EventSource('/events');
+    source.addEventListener('change', (e) => {
+      let data;
+      try {
+        data = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      listeners.forEach((l) => l(data));
+    });
+  }
+
+  return { request, openFile, login, logout, init, requireUser, onChange, user: () => currentUser };
 })();
 
 const UI = (() => {
@@ -187,6 +206,15 @@ const UI = (() => {
     TENDIK: 'Tendik · NIP/NPP',
   };
   const userTypeLabel = (type) => USER_TYPE_LABEL[type] ?? type;
+
+  // Several events can arrive together (e.g. a block releasing many bookings): reload once.
+  const debounce = (fn, ms = 300) => {
+    let timer;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), ms);
+    };
+  };
 
   // Room category rule. Empty list = everyone; admins are never limited (same rule as the server).
   const roomLimit = (room) =>
@@ -272,6 +300,6 @@ const UI = (() => {
 
   return {
     esc, todayJakarta, hasStarted, hasEnded, shiftDate, formatDate, formatDateShort, stepper,
-    statusBadge, roomState, userTypeLabel, roomLimit, canBook, toast, showError, hideError, busy,
+    debounce, statusBadge, roomState, userTypeLabel, roomLimit, canBook, toast, showError, hideError, busy,
   };
 })();

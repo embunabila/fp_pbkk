@@ -216,6 +216,15 @@
   loadStats();
   loadRoomOptions();
   load();
+  // Live: list and counts follow every change, and a new request gets a small notice.
+  const reload = UI.debounce(() => {
+    loadStats();
+    load();
+  });
+  Api.onChange((e) => {
+    if (e.action === 'submitted') UI.toast('Ada pengajuan baru masuk.');
+    reload();
+  });
   // Link from an email: /admin?id=<booking id> opens that booking right away.
   const linkedId = new URLSearchParams(location.search).get('id');
   if (linkedId) openDetail(linkedId);

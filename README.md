@@ -4,7 +4,7 @@ A campus room booking website, built as the Framework Programming (PBKK) final p
 
 BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are free right now, check a calendar, or search for a free room that fits. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email. Every request keeps a status history, like a parcel tracker.
 
-- Full documentation (idea, 12 user stories, database schema, endpoints, design decisions, photo credits): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+- Full documentation (idea, 13 user stories, database schema, endpoints, design decisions, photo credits): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
 - Demo video: see [`youtube.link`](youtube.link)
 
 ## Features
@@ -28,6 +28,7 @@ What is new in v2:
 - **"Rooms now" home page.** Room cards with a photo and a live status: free until 13.00, in use until 11.30, blocked, or closed. Refreshes every minute.
 - **Room page** (`/ruangan/:id`) with photo, facilities, status now and the schedule for the next 7 days.
 - **Booking rules per category.** A room can be limited to some categories, e.g. Ruang Rapat Dekanat only for Dosen and Tendik. Others get 403, and search and suggestions hide rooms they may not book.
+- **Live updates (Server-Sent Events).** The home page, calendar, room page, admin dashboard and history update by themselves when something changes, without reloading the page.
 - **Placeholder room photos** added by the seed (free photos from Unsplash, credited in the documentation).
 
 Key rules:
@@ -164,6 +165,7 @@ src/
                  release-bookings.ts (shared by room blocks and deactivation)
   availability/  AvailabilityService: "is this room free?", free gaps, suggestions
   blocks/        room blocks with two-step confirmation
+  events/        EventsService + GET /events (Server-Sent Events for live updates)
   mail/          MailService (Nodemailer + EJS email templates)
   pages/         EJS page controller
   prisma/        PrismaService

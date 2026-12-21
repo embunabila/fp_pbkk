@@ -112,7 +112,7 @@
 
   const setDate = (date) => {
     dateInput.value = date;
-    history.replaceState(null, '', `/?date=${date}`);
+    history.replaceState(null, '', `/kalender?date=${date}`);
     load();
   };
   document.getElementById('prev-day').addEventListener('click', () => setDate(UI.shiftDate(dateInput.value, -1)));
@@ -122,4 +122,11 @@
   searchInput.addEventListener('input', render);
 
   load();
+  // Live: reload only when the change touches the day on screen (room changes have no date).
+  const reload = UI.debounce(load);
+  Api.onChange((e) => {
+    if (!e.schedule) return;
+    const day = dateInput.value;
+    if (!e.date || (e.date <= day && day <= (e.dateTo ?? e.date))) reload();
+  });
 })();

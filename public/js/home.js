@@ -50,5 +50,11 @@
   onlyFree.addEventListener('change', render);
 
   load();
+  // Live: reload when a booking is approved/cancelled or a room is blocked or changed.
+  const reload = UI.debounce(load);
+  Api.onChange((e) => {
+    if (e.schedule) reload();
+  });
+  // Still needed: "free until 13.00" turns into "in use" by the clock alone, without any event.
   setInterval(load, 60 * 1000);
 })();

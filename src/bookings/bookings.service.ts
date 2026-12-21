@@ -9,6 +9,7 @@ import type { AuthUser } from '../auth/types';
 import { AvailabilityService, type Availability } from '../availability/availability.service';
 import { fromDbDate, hasStarted, toDbDate } from '../common/time';
 import { matches, saveFile, uploadDir } from '../common/upload';
+import { EventsService } from '../events/events.service';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { allowedLabel, canBook, userTypeLabel } from '../rooms/room-access';
@@ -28,6 +29,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly availability: AvailabilityService,
+    private readonly events: EventsService,
   ) {}
 
   // Overlap rule: new.start < old.end AND new.end > old.start.
@@ -109,6 +111,7 @@ export class BookingsService {
     });
 
     await this.mail.safeSend(() => this.mail.sendNewBooking(booking));
+    this.changed('submitted', booking);
 
     return {
       ...this.toView(booking),
@@ -215,6 +218,7 @@ export class BookingsService {
 
     // Outside the transaction: a mail failure must not roll back the approval.
     await this.mail.safeSend(() => this.mail.sendApproved(booking));
+    this.changed('approved', booking);
     return this.toView(booking);
   }
 
@@ -235,6 +239,7 @@ export class BookingsService {
       return tx.booking.findUniqueOrThrow({ where: { id }, include: BOOKING_INCLUDE });
     });
     await this.mail.safeSend(() => this.mail.sendRejected(booking));
+    this.changed('rejected', booking);
     return this.toView(booking);
   }
 
@@ -262,7 +267,17 @@ export class BookingsService {
     // Notify the other party: borrower if an admin cancelled, admin otherwise.
     const byAdmin = user.role === 'ADMIN' && b.userId !== user.id;
     await this.mail.safeSend(() => this.mail.sendCancelled(booking, byAdmin));
+    this.changed('cancelled', booking, b.status === 'APPROVED');
     return this.toView(booking);
+  }
+
+  // Live update for open pages (after commit). Only approved bookings are on the public schedule.
+  private changed(
+    action: 'submitted' | 'approved' | 'rejected' | 'cancelled',
+    b: { roomId: string; date: Date },
+    schedule = action === 'approved',
+  ) {
+    this.events.emit({ action, roomId: b.roomId, date: fromDbDate(b.date), schedule });
   }
 
   async stats() {

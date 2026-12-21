@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/types';
 import { affectedConflict, confirmedSame, notifyReleased, releaseBookings } from '../bookings/release-bookings';
 import { ClockService } from '../common/clock.service';
+import { EventsService } from '../events/events.service';
 import { MailService } from '../mail/mail.service';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -22,7 +23,13 @@ export class RoomsService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly clock: ClockService,
+    private readonly events: EventsService,
   ) {}
+
+  // Any change to a room (data, photo, active or not) refreshes the pages that show it.
+  private changed(roomId: string) {
+    this.events.emit({ action: 'room-updated', roomId, schedule: true });
+  }
 
   async findAll(q: RoomQueryDto) {
     const facilityIds = q.facility ? await this.roomIdsWithFacility(q.facility) : undefined;
@@ -54,7 +61,7 @@ export class RoomsService {
 
   async create(dto: CreateRoomDto, file?: Express.Multer.File) {
     const photoPath = await this.savePhoto(file);
-    return this.prisma.room.create({
+    const room = await this.prisma.room.create({
       data: {
         ...dto,
         facilities: dto.facilities ?? [],
@@ -62,6 +69,8 @@ export class RoomsService {
         photoPath,
       },
     });
+    this.changed(room.id);
+    return room;
   }
 
   async update(id: string, dto: UpdateRoomDto, file?: Express.Multer.File) {
@@ -78,6 +87,7 @@ export class RoomsService {
     });
     // Remove the old photo only after the new one is saved.
     if (photoPath && room.photoPath) await this.removePhoto(room.photoPath);
+    this.changed(id);
     return updated;
   }
 
@@ -115,12 +125,15 @@ export class RoomsService {
     });
 
     await notifyReleased(this.prisma, this.mail, result.ids, 'DEACTIVATED');
+    this.changed(id);
     return { room: result.room, cancelled: result.cancelled, rejected: result.rejected };
   }
 
   async activate(id: string) {
     await this.findOne(id);
-    return this.prisma.room.update({ where: { id }, data: { isActive: true } });
+    const room = await this.prisma.room.update({ where: { id }, data: { isActive: true } });
+    this.changed(id);
+    return room;
   }
 
   async remove(id: string) {
@@ -145,6 +158,7 @@ export class RoomsService {
 
     await this.prisma.room.delete({ where: { id } });
     if (room.photoPath) await this.removePhoto(room.photoPath);
+    this.changed(id);
     return { message: 'Ruangan dihapus' };
   }
 

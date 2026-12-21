@@ -141,6 +141,12 @@
   });
 
   load();
+  // Live: statuses update when the admin approves, rejects, blocks or deactivates.
+  // The event has no user id, so this simply reloads the user's own list (a cheap request).
+  const reload = UI.debounce(load);
+  Api.onChange((e) => {
+    if (e.action !== 'submitted') reload();
+  });
   // Link from an email: /riwayat?id=<booking id> opens that booking right away.
   const linkedId = new URLSearchParams(location.search).get('id');
   if (linkedId) openDetail(linkedId);
