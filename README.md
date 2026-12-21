@@ -5,7 +5,7 @@ A campus room booking website, built as the Framework Programming (PBKK) final p
 BookARoom replaces room booking over chat and paper forms. Anyone can see which rooms are free right now, check a calendar, or search for a free room that fits. Borrowers sign in, fill in a form and attach a PDF request letter. The admin is notified by email, approves or rejects the request, and the borrower receives the result by email. Every request keeps a status history, like a parcel tracker.
 
 - Full documentation (idea, 13 user stories, architecture, database schema, endpoints, design decisions, room data): [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
-- Demo video: see [`youtube.link`](youtube.link)
+- Demo video: https://youtu.be/Lbu6DiHmg_A (also in [`youtube.link`](youtube.link))
 
 ## Features
 
